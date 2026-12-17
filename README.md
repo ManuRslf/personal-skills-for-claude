@@ -7,7 +7,7 @@ with semver and tagged `<skill>-vX.Y.Z`; see [CHANGELOG.md](CHANGELOG.md).
 
 | Skill | What it does |
 |---|---|
-| (none yet) | |
+| [vercel-react-best-practices](skills/vercel-react-best-practices) | Vercel's React/Next.js performance rules (third-party, MIT, unmodified) |
 
 ## Install
 

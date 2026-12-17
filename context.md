@@ -14,7 +14,7 @@ Every active skill is symlinked into `~/.claude/skills/` so it loads in all proj
 ## Index
 | skill | purpose | version | source | status |
 |---|---|---|---|---|
-| (none yet) | | | | |
+| vercel-react-best-practices | React/Next.js performance rules (70, by impact) | 1.0.0 | github.com/vercel-labs/agent-skills@18e8440 (MIT per its README; no LICENSE file) | active |
 
 source: `own`, or `<repo-url>@<commit7> (<license>)` for third-party.
 status: `active` · `archived` · `link-only` (third-party, licence forbids redistribution: link stored, files not committed).
@@ -67,3 +67,10 @@ Each change = one CHANGELOG line `YYYY-MM-DD <name> vX.Y.Z: what` + one commit +
 - Record URL, commit hash and licence in the Index `source` column.
 - Install only after the user approves. Commit its files only if the licence allows redistribution;
   otherwise status `link-only`.
+- Keep imported files byte-identical to upstream (no frontmatter edits) so syncs diff cleanly.
+  Version starts at upstream `metadata.version`; later syncs bump by the semver rules above.
+  Replaced local copies go to `~/.claude/skills-backup/`, never deleted.
+
+## Decisions
+- 2026-12-17 audit: Vercel skills imported. 7 claude.ai-synced skills that cannot fire in this
+  setup are off via `skillOverrides` in `~/.claude/settings.json` (measured: -1.9k tokens/session).
