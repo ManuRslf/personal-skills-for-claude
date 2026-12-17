@@ -7,6 +7,7 @@ with semver and tagged `<skill>-vX.Y.Z`; see [CHANGELOG.md](CHANGELOG.md).
 
 | Skill | What it does |
 |---|---|
+| [token-efficiency](skills/token-efficiency) | Cuts tokens on multi-file changes, refactors and debugging loops without cutting checks (A/B results in [evals/token-efficiency](evals/token-efficiency/RESULTS.md)) |
 | [vercel-react-best-practices](skills/vercel-react-best-practices) | Vercel's React/Next.js performance rules (third-party, MIT, unmodified) |
 | [web-design-guidelines](skills/web-design-guidelines) | Reviews UI code against Vercel's Web Interface Guidelines (third-party, MIT, unmodified) |
 

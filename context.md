@@ -15,6 +15,7 @@ Every active skill is symlinked into `~/.claude/skills/` so it loads in all proj
 | skill | purpose | version | source | status |
 |---|---|---|---|---|
 | vercel-react-best-practices | React/Next.js performance rules (70, by impact) | 1.0.0 | github.com/vercel-labs/agent-skills@18e8440 (MIT per its README; no LICENSE file) | active |
+| token-efficiency | Fewer round trips and less context bulk on multi-file work | 1.0.0 | own | active |
 | web-design-guidelines | Review UI code against Vercel's Web Interface Guidelines | 1.1.0 | github.com/vercel-labs/agent-skills@18e8440 (MIT per its README); rules from vercel-labs/web-interface-guidelines@434b7f9 (MIT) | active |
 
 source: `own`, or `<repo-url>@<commit7> (<license>)` for third-party.
@@ -75,3 +76,5 @@ Each change = one CHANGELOG line `YYYY-MM-DD <name> vX.Y.Z: what` + one commit +
 ## Decisions
 - 2026-12-17 audit: Vercel skills imported. 7 claude.ai-synced skills that cannot fire in this
   setup are off via `skillOverrides` in `~/.claude/settings.json` (measured: -1.9k tokens/session).
+- 2026-12-17 token-efficiency: excludes read-only questions (loading costs a round trip they
+  rarely win back); test-first is step 1 of its edit recipe, or batching skipped it.

@@ -2,5 +2,6 @@
 
 One line per skill change: `YYYY-MM-DD <skill> vX.Y.Z: what changed`. Newest first.
 
+- 2026-12-17 token-efficiency v1.0.0: new skill; A/B tested on 3 tasks (evals/token-efficiency/RESULTS.md)
 - 2026-12-17 web-design-guidelines v1.1.0: imported unmodified from vercel-labs/agent-skills@18e8440 (MIT); identical to the previous local copy, now versioned
 - 2026-12-17 vercel-react-best-practices v1.0.0: imported unmodified from vercel-labs/agent-skills@18e8440 (MIT); replaces local copy that still shipped AGENTS.md
