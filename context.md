@@ -15,6 +15,7 @@ Every active skill is symlinked into `~/.claude/skills/` so it loads in all proj
 | skill | purpose | version | source | status |
 |---|---|---|---|---|
 | vercel-react-best-practices | React/Next.js performance rules (70, by impact) | 1.0.0 | github.com/vercel-labs/agent-skills@18e8440 (MIT per its README; no LICENSE file) | active |
+| web-design-guidelines | Review UI code against Vercel's Web Interface Guidelines | 1.1.0 | github.com/vercel-labs/agent-skills@18e8440 (MIT per its README); rules from vercel-labs/web-interface-guidelines@434b7f9 (MIT) | active |
 
 source: `own`, or `<repo-url>@<commit7> (<license>)` for third-party.
 status: `active` · `archived` · `link-only` (third-party, licence forbids redistribution: link stored, files not committed).
