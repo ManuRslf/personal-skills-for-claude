@@ -1,1 +1,27 @@
 # personal-skills-for-claude
+
+My custom [Claude Code skills](https://code.claude.com/docs/en/skills). Each skill is versioned
+with semver and tagged `<skill>-vX.Y.Z`; see [CHANGELOG.md](CHANGELOG.md).
+
+## Skills
+
+| Skill | What it does |
+|---|---|
+| (none yet) | |
+
+## Install
+
+Clone once, then symlink the skills you want into your personal skills folder so they load in
+every project:
+
+```sh
+git clone https://github.com/ManuRslf/personal-skills-for-claude.git
+cd personal-skills-for-claude
+mkdir -p ~/.claude/skills
+ln -s "$PWD/skills/<skill-name>" ~/.claude/skills/<skill-name>
+```
+
+For a single project, link into `<project>/.claude/skills/` instead. Update with `git pull`.
+Retired skills stay in `archive/`.
+
+License: MIT.

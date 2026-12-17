@@ -1,0 +1,14 @@
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Secrets and machine-local config
+.env
+.env.*
+*.local.*
+.claude/settings.local.json
+
+# Raw test transcripts may contain private data; commit only summaries
+evals/**/raw/
