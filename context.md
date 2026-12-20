@@ -1,7 +1,7 @@
 # personal_skills: context for any Claude session
 
 Versioned source of truth for my custom Claude Code skills.
-Remote: https://github.com/ManuRslf/personal-skills-for-claude.git (branch `main`, private, MIT).
+Remote: https://github.com/ManuRslf/personal-skills-for-claude.git (branch `main`, public, MIT).
 Every active skill is symlinked into `~/.claude/skills/` so it loads in all projects.
 
 ## Layout
