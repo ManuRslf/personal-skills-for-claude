@@ -10,5 +10,11 @@
 *.local.*
 .claude/settings.local.json
 
+# Python cache (holds local paths)
+__pycache__/
+
 # Raw test transcripts may contain private data; commit only summaries
 evals/**/raw/
+
+# Design notes and plans stay on this machine
+/docs/
