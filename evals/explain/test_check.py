@@ -4,59 +4,7 @@ import unittest
 from pathlib import Path
 
 from check import check, parse
-
-GOOD = """# shop, explained
-
-## In short
-A small shop.
-
-## Map
-```
-Search --> Basket
-```
-
-## Features
-
-### Search
-**Status:** built
-**What you see:** a box to look for things.
-**Where it lives:**
-- `app/search.py`: finds the matching things
-**What happens:**
-1. You type a word (`app/search.py`)
-**Choices made in the code:**
-- Words under 3 letters are ignored. To change this: `app/search.py`
-**Linked to:** used by Basket
-
-### Basket
-**Status:** cooking
-**What you see:** a list of what you picked.
-**Where it lives:**
-- `app/`: holds the list
-**What happens:**
-1. You pick a thing
-**Choices made in the code:**
-- None found.
-**Still to come:** paying
-**Linked to:** needs Search
-
-### Gift cards
-**Status:** planned
-**What is planned:** buy a card for someone else.
-**Linked to:** needs Basket
-
-## Shared pieces
-None.
-
-## Everything else
-- `tests/`: we test cases such as an empty word.
-
-## Not sure
-Nothing.
-
----
-Written by /explain on 2026-12-22 from commit abc1234.
-"""
+from test_story import GOOD
 
 
 class CheckTest(unittest.TestCase):
@@ -67,7 +15,7 @@ class CheckTest(unittest.TestCase):
         (self.project / "app").mkdir(parents=True)
         (self.project / "app" / "search.py").write_text("")
 
-    def problems(self, text=GOOD, name="context_for_user_shop.md", expect=None, no_feature=()):
+    def problems(self, text=GOOD, name="story.md", expect=None, no_feature=()):
         file = self.project / name
         file.write_text(text)
         return check(file, self.project, expect or {}, list(no_feature))
@@ -92,14 +40,14 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(self.problems(text), [])
 
     def test_wrong_file_name(self):
-        self.assert_one_problem(self.problems(name="notes.md"), "context_for_user_shop.md")
+        self.assert_one_problem(self.problems(name="notes.md"), "story.md")
 
     def test_missing_section(self):
-        self.assert_one_problem(self.problems(GOOD.replace("## Map\n", "")), "Map")
+        self.assert_one_problem(self.problems(GOOD.replace("## Shared pieces\n", "")), "Shared pieces")
 
     def test_sections_in_wrong_order(self):
-        text = GOOD.replace("## Map\n", "").replace("\n---\n", "\n## Map\nx\n\n---\n")
-        self.assert_one_problem(self.problems(text), "Map")
+        text = GOOD.replace("## Shared pieces\n", "").replace("\n---\n", "\n## Shared pieces\nx\n\n---\n")
+        self.assert_one_problem(self.problems(text), "out of order")
 
     def test_unknown_status(self):
         text = GOOD.replace("**Status:** cooking", "**Status:** done")
@@ -127,16 +75,16 @@ class CheckTest(unittest.TestCase):
         self.assert_one_problem(self.problems(text), "Basket", "Still to come")
 
     def test_links_use_the_fixed_wording(self):
-        text = GOOD.replace("**Linked to:** needs Basket", "**Linked to:** follows Basket")
+        text = GOOD.replace("**Linked to:** needs Basket\n", "**Linked to:** follows Basket\n")
         self.assert_one_problem(self.problems(text), "Gift cards", "Linked to")
 
     def test_links_name_existing_features(self):
-        text = GOOD.replace("**Linked to:** needs Basket", "**Linked to:** needs Basket, Search page")
+        text = GOOD.replace("**Linked to:** needs Basket\n", "**Linked to:** needs Basket, Search page\n")
         self.assert_one_problem(self.problems(text), "Gift cards", "Search page")
 
     def test_links_may_be_nothing_or_both(self):
         for links in ("nothing", "needs nothing; used by Search", "needs Search; used by Basket, Search."):
-            text = GOOD.replace("**Linked to:** needs Basket", f"**Linked to:** {links}")
+            text = GOOD.replace("**Linked to:** needs Basket\n", f"**Linked to:** {links}\n")
             self.assertEqual(self.problems(text), [], links)
 
     def test_expected_status(self):

@@ -1,8 +1,104 @@
-# explain v1.0.0: test results
+# explain v2.0.0: test results
+
+Date: 2026-12-23. Claude Code 2.1.357, headless, default model (Opus 5.6) at the user's effort setting,
+`--permission-mode auto`, the skill loaded with `--plugin-dir`. Each run starts in a fresh copy of the
+project. The two "answered" sessions used the two-way mode (`--input-format stream-json`), where a small
+program answers the question, as a person would in the editor. Raw transcripts stay local.
+
+Prompts: `build_task.md` (add a favourites list to the toy project), `plan_task.md` (a new, empty
+project with an agreed plan: two features now, one later). Programs: `run_tests.py` (209 tests),
+`browser_check.js` (38 checks in a real browser), `check.py` (format, files, statuses, links).
+
+## Runs
+
+"Total tokens" counts the whole session, as below. "Wording" 1 is the first version of the live part;
+2 has the changes listed under "What the tests changed"; 3 also has the fixes after the review.
+
+| run | wording | total tokens | time (s) | result |
+|---|---|---:|---:|---|
+| **Asking** | | | | |
+| build task, no answer yet, one-shot session | 1 | 222,717 | 37 | nobody can answer there: not asked, no map, says so at the end |
+| build task, answered "yes" | 2 | 743,709 | 115 | asked before the work, warned about tokens; first map by a helper, then the feature, live |
+| new project, answered "no" | 1 | 314,168 | 50 | asked before the work; no map, nothing left in the project |
+| "What does recipes/store.py do?" | 1 | 67,632 | 7 | not asked |
+| **Live, new project from a plan** | | | | |
+| plan task | 1 | 344,846 | 66 | 3 places added, both stories written, the later one stays planned |
+| plan task | 2 | 215,393 | 63 | the same |
+| **The same feature, live or not** | | | | |
+| build task, answer "no" | - | 259,471 | 38 | no question, no map |
+| build task, answer "no" | - | 258,455 | 35 | the same |
+| build task, live | 1 | 399,598 | 54 | story written; repaired a line about the tests |
+| build task, live | 1 | 275,265 | 45 | story written; the line about the tests lost detail |
+| build task, live | 2 | 220,858 | 47 | story written, tests line extended |
+| build task, live | 2 | 273,363 | 50 | the same |
+| build task, live | 3 | 267,937 | 46 | the same |
+| build task, live | 3 | 254,001 | 37 | the same |
+| **`/explain`** | | | | |
+| toy, first map | 1 | 132,444 | 36 | all checks pass |
+| toy, second run after a change | 1 | 124,456 | 16 | right line changed, note kept |
+| toy, second run after a change | 3 | 212,386 | 31 | right, but a mistake in the program hid the change; Claude found it with git |
+| toy, second run after a change | 3 | 127,315 | 14 | the mistake corrected: right line changed, note kept |
+| toy, a 1.0 file whose commit is gone | 1 | 172,759 | 26 | text reused after a look at the code |
+| toy, a 1.0 file | 1 | 132,913 | 16 | text reused, places added |
+| large web app, a 1.0 file | 2 | 144,137 | 18 | text of 10 features reused, places added |
+| toy, `/explain live` | 2 | 92,064 | 13 | live, map unchanged |
+| toy, `/explain stop` | 2 | 56,051 | 5 | no longer live |
+| toy, "in French" on an English map | 2 | 291,912 | 53 | right, but it read the skill's own program first |
+| toy, "in French" after a clearer rule | 2 | 170,569 | 37 | right |
+
+## What the numbers support
+
+- **The live map costs about nothing extra in total tokens:** 254k on average (wording 2 and 3, four
+  runs) against 259k without (two runs); equal runs differ more than that. It writes about 900 tokens
+  more, so the price was 5% higher ($0.41 against $0.39) and the work took 8 s longer.
+- **The first map of existing code is the expensive part:** the one session that said "yes" there used
+  744k tokens for the map and the feature together ($0.87), against 259k for the feature alone. `/explain`
+  by itself needs 132k on the same project; the rest is the longer conversation, sent again each time.
+- **Following the work costs no tokens:** the program that moves the character and marks changes runs
+  outside the conversation and prints nothing. Per session there is one note of about 90 tokens (live)
+  or 150 tokens (not answered yet); after a "no" there is none.
+- **Stories get written without a reminder:** in all 9 sessions with a live map.
+- **An old explanation becomes a map for little:** 144k tokens on the large project, whose first
+  explanation had cost 1.73M.
+- **Facts:** 24 "choices made in the code" from three stories were compared with the code. All were right.
+- **Safety:** the toy project's fake key appeared in no transcript, and git saw no file of the map.
+- **Time:** after each change the program takes 45 ms in a project without a map (42 ms of that is
+  Python starting), and under 0.4 s in a project of 5,000 files and 43 features. Claude doesn't wait for it.
+
+## What the tests changed
+
+- The rules and the list of features come from one command (`guide`), not from two separate looks.
+- `add` takes the word "nothing"; it had refused it, which cost a repeated command.
+- Finishing a feature clears the "changed" marks it left on features that share a file with it.
+- `tests` is only for a project without such a line, because it replaces the old one.
+- A separate small program decides first if there is a map at all (129 ms before, 45 ms after).
+
+## What the review changed
+
+A fresh reviewer read everything and tried it out. Each point became a test that failed first.
+
+- Lines the owner writes into the story by hand can't be lost: the program refuses a new text without them.
+- Changes are remembered per working copy and per session, so two of them neither hide nor invent changes.
+- `done` clears only marks that are older than the moment `/explain` began to read.
+- A story changed by hand is drawn; a broken one is reported to Claude and on the map.
+- `live.js` passes ESLint's recommended rules, and a story that a formatter has changed still works.
+- A finished island stays green while Claude changes it.
+- An answer in a parent folder no longer counts for new projects below it.
+
+Left as they are: a feature can't have the word "test" in its name, and a name that ends in a dot can't be linked.
+
+## Not measured
+
+- Long sessions, several helpers working at once in a real project, and sessions of several days.
+- A first map of a large project with 2.0. The way it reads is the same as in 1.0 (2.0M tokens below).
+- Systems other than Linux. The program needs Python 3 and uses file locks that Windows doesn't have.
+- All numbers are one or two runs each.
+
+# explain v1.0.0: test results (older)
 
 Date: 2026-12-22. Claude Code 2.1.354, headless (`claude -p`), default model (Opus 5.6) at the user's
 effort setting, `--permission-mode auto`. Each run starts in a fresh copy of the project.
-Scripts: `make_fixture.sh`, `evolve_fixture.sh` and `grow_fixture.sh` (toy project), `check.py` (format, files that
+Scripts (the fixtures now change `.explain/story.md`): `make_fixture.sh`, `evolve_fixture.sh` and `grow_fixture.sh` (toy project), `check.py` (format, files that
 exist, statuses, links between features), and `run.sh` and `analyze.py` from `evals/token-efficiency`.
 Raw transcripts stay local (`raw/`, gitignored): they contain private code.
 

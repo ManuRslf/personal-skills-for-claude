@@ -5,7 +5,7 @@ Remote: https://github.com/ManuRslf/personal-skills-for-claude.git (branch `main
 Every active skill is symlinked into `~/.claude/skills/` so it loads in all projects.
 
 ## Layout
-- `skills/<name>/SKILL.md`: active skills, plus optional `references/` (loaded on demand) and `scripts/`
+- `skills/<name>/SKILL.md`: active skills, plus optional `references/` (loaded on demand), `scripts/`, `assets/`, `hooks/`
 - `archive/<name>/`: retired skills, recoverable with `git mv`
 - `evals/<name>/`: test tasks, method and measured results (`raw/` transcripts are gitignored)
 - `CHANGELOG.md`: one line per skill change · `README.md`: public overview + install · `CLAUDE.md`: only imports this file, which stays at most 80 lines
@@ -13,7 +13,7 @@ Every active skill is symlinked into `~/.claude/skills/` so it loads in all proj
 ## Index
 | skill | purpose | version | source | status |
 |---|---|---|---|---|
-| explain | `/explain` writes or updates a plain-words guide to the project: features, how they work, links, status | 1.0.0 | own | active |
+| explain | `/explain` draws the project as a game map with a plain-words story per feature; hooks keep it live while Claude builds | 2.0.0 | own | active |
 | vercel-react-best-practices | React/Next.js performance rules (70, by impact) | 1.0.0 | github.com/vercel-labs/agent-skills@18e8440 (MIT per its README; no LICENSE file) | active |
 | token-efficiency | Fewer round trips and less context bulk on multi-file work | 1.0.0 | own | active |
 | web-design-guidelines | Review UI code against Vercel's Web Interface Guidelines | 1.1.0 | github.com/vercel-labs/agent-skills@18e8440 (MIT per its README); rules from vercel-labs/web-interface-guidelines@434b7f9 (MIT) | active |

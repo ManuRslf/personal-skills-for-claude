@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Change an explained recipe-box the way its owner would: a note added by hand to the explanation
+# Change an explained recipe-box the way its owner would: a note added by hand to the story
 # (not committed), and a new title limit in the code (committed).
 # Usage: bash evolve_fixture.sh PROJECT
 set -euo pipefail
 cd "$1"
 python3 - <<'X'
 from pathlib import Path
-file = Path("context_for_user_recipe-box.md")
+file = Path(".explain/story.md")
 lines = file.read_text().splitlines()
 start = next(i for i, l in enumerate(lines) if l.startswith("### ") and "add" in l.lower())
 end = next(i for i in range(lines.index("**Choices made in the code:**", start) + 1, len(lines))

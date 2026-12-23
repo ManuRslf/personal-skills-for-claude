@@ -2,6 +2,7 @@
 
 One line per skill change: `YYYY-MM-DD <skill> vX.Y.Z: what changed`. Newest first.
 
+- 2026-12-23 explain v2.0.0: `/explain` now draws a game map in the browser instead of writing context_for_user_<project>.md, and the map can follow the work live; old files are taken over (evals/explain/RESULTS.md)
 - 2026-12-22 explain v1.0.0: new skill; tested on a toy project, this library and two real projects (evals/explain/RESULTS.md)
 - 2026-12-17 token-efficiency v1.0.0: new skill; A/B tested on 3 tasks (evals/token-efficiency/RESULTS.md)
 - 2026-12-17 web-design-guidelines v1.1.0: imported unmodified from vercel-labs/agent-skills@18e8440 (MIT); identical to the previous local copy, now versioned

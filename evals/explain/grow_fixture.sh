@@ -4,7 +4,7 @@
 # Usage: bash grow_fixture.sh PROJECT
 set -euo pipefail
 cd "$1"
-printf '\nMy note: show this page to Sam.\n' >> context_for_user_recipe-box.md
+printf '\nMy note: show this page to Sam.\n' >> .explain/story.md
 mkdir -p share && touch share/__init__.py
 cat > share/mail.py <<'X'
 """Sends a recipe by email."""

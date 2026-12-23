@@ -8,37 +8,62 @@ A skill is a Markdown file that gives Claude Code extra instructions. Claude loa
 
 | Skill | What it does | Author |
 |---|---|---|
-| [explain](skills/explain/SKILL.md) | Type `/explain` to get a plain-words guide to your project: what each feature does, where it lives, how it all connects | Me |
+| [explain](skills/explain/SKILL.md) | Draws your project as a small game map that follows the work while Claude builds: what each feature does, where it lives, how it all connects | Me |
 | [token-efficiency](skills/token-efficiency/SKILL.md) | Saves time and tokens on multi-file changes, without skipping checks | Me |
 | [vercel-react-best-practices](skills/vercel-react-best-practices/SKILL.md) | 70 performance rules for React and Next.js | [Vercel](https://github.com/vercel-labs/agent-skills), unmodified |
 | [web-design-guidelines](skills/web-design-guidelines/SKILL.md) | Reviews UI code for design and accessibility | [Vercel](https://github.com/vercel-labs/agent-skills), unmodified |
 
 ## explain
 
-For anyone who builds with Claude and doesn't want the result to be a black box. Type `/explain` in a project, and Claude writes `context_for_user_<project>.md`:
+For anyone who builds with Claude and doesn't want the result to be a black box. It draws your project as a small game map in the browser:
 
-- a map of the features and how they are linked;
-- for each feature: what you see, which files do the work, what happens step by step;
-- the choices hidden in the code, such as limits and defaults, and which file to open to change them;
-- what is built, half built, or only planned.
+![A map of a small recipe program: islands linked by bridges, a chef cooking on the two unfinished ones](evals/explain/map.png)
 
-Type it again later: it reads only what changed, updates those parts, and keeps the notes you added. It is told never to open files with passwords or keys and never to commit; it did neither in any test.
+- **Each feature is an island that looks like what it does:** a library to search, a bank for money, a laboratory for the tests. Bridges show which feature needs which.
+- **Colours show the status:** green is built, orange with a chef is being built, gray is planned.
+- **Click an island to read its story:** what you see, what happens step by step, which files do the work, and the choices hidden in the code, such as limits and defaults.
 
-### Does it work?
+### Live, while Claude builds
 
-Tokens used on three projects, mostly one run each:
+When you start building in a project, Claude asks once: *"Should I make it live on map \<project\>?"*
 
-| | Plain request | `/explain` | `/explain` again after a change |
-|---|---:|---:|---:|
-| Toy project | 191k | 134k | 128k |
-| Small Python project | 614k | 206k | not tested |
-| Large web app | 2.2M | 2.0M | **287k** |
+- **Yes:** the map opens and follows the work. Agreed features appear in gray, the character walks to the feature Claude works on, and its story is written when it is finished.
+- **No:** Claude doesn't ask again in that project. Type `/explain` whenever you want a map.
 
-- **First run on a large project:** no real saving. The gain comes from the runs after it.
-- **Small sample:** the first-run numbers of the two real projects come from drafts of the skill, before its last wording fixes.
-- **Facts:** I compared 29 of its statements with the code of the two real projects. All were right.
+| Type | What happens |
+|---|---|
+| `/explain` | Makes the map, or updates it. It reads only what changed since last time |
+| `/explain live` | Turns the live part on |
+| `/explain stop` | Turns it off |
+| `/explain in French` | Any wish about the text |
+
+Everything stays on your computer, in a folder `.explain` that git ignores. It is told never to open files with passwords or keys and never to commit; it did neither in any test.
+
+### What does it cost?
+
+| | Tokens |
+|---|---:|
+| A feature built without a map | 259k |
+| The same feature with the live map | 254k (price 5% higher, 8 s longer) |
+| First map of a toy project with `/explain` | 132k |
+| Saying yes in the same project, then building the feature | 744k |
+| First explanation of a large web app (version 1.0) | 1.7M to 2.0M |
+| A later run, or a map from a 1.0 explanation | 124k to 315k |
+
+- **Following the work uses no tokens:** a small program on your computer does it. Claude only writes the stories.
+- **The first map is the expensive part:** Claude has to read the project. In a new project there is nothing to read yet, so it is almost free.
+- **Small sample:** one to four runs each.
+- **Facts:** I compared 53 of its statements with the code of the test projects. All were right.
 
 [Full results and method](evals/explain/RESULTS.md) · [Test scripts](evals/explain)
+
+### Good to know
+
+- It needs Python 3 and Linux or macOS (tested on Linux only).
+- Claude Code may ask if it can run `live.py`. Choose "don't ask again" to keep the map live without questions.
+- You can write your own notes in `.explain/story.md`. The program doesn't let Claude drop them.
+- If the project checks its formatting with Prettier, add `.explain` to `.prettierignore`.
+- Coming from 1.0? The first `/explain` turns your `context_for_user_<project>.md` into the map. You can then delete that file.
 
 ## token-efficiency
 
@@ -78,12 +103,12 @@ mkdir -p ~/.claude/skills
 ln -s "$PWD/skills/token-efficiency" ~/.claude/skills/token-efficiency
 ```
 
-Start a new Claude Code session. The skill loads by itself when a task fits, or type `/token-efficiency`. `explain` is different: it starts only when you type `/explain`.
+Start a new Claude Code session. The skill loads by itself when a task fits, or type `/token-efficiency`. `explain` is different: it asks by itself when you start building, or starts when you type `/explain`.
 
 - **Another skill:** change the name in the last line.
 - **One project only:** link into `<project>/.claude/skills/` instead.
 - **Update:** `git pull`.
-- **Remove:** `rm ~/.claude/skills/token-efficiency` (deletes only the link).
+- **Remove:** `rm ~/.claude/skills/token-efficiency` (deletes only the link). For `explain`, your answers stay in `~/.claude/explain/` and each map in the folder `.explain` of its project; you can delete both.
 
 ## How I maintain it
 
