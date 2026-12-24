@@ -16,6 +16,11 @@ def stamp(text):
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
+def look():
+    """Changes when a new version of this skill draws the map in another way."""
+    return stamp("".join(file.read_text(encoding="utf-8") for file in sorted(ASSETS.iterdir())))
+
+
 # ---------- the little Markdown a story uses
 
 def _inline(text, project):
@@ -152,7 +157,7 @@ def render(text, project):
         panels.append(_article(len(panels), "Tests", [("", "<p>This place checks that the other places work.</p>"
                                                        + _blocks(tests, project))]))
     changed = sections.get(stories.CHANGED)
-    about = _blocks(sections.get("In short", []), project)
+    about = _blocks(sections.get("In short", []), project) + '<p class="paid" hidden></p>'
     if changed:
         about += f"<details open><summary>{stories.CHANGED}</summary>{_blocks(changed, project)}</details>"
     for name in ("Shared pieces", "Everything else", "Not sure"):

@@ -107,6 +107,16 @@ class LiveTest(unittest.TestCase):
             self.assertNotIn("Should I", note)
             self.assertLess(len(note), 420)
 
+    def test_a_map_of_an_older_version_gets_the_new_look_once(self):
+        self.with_story()
+        page, state = self.project / f".explain/map_{self.name}.html", self.project / ".explain/state.json"
+        page.write_text("old")
+        self.start()
+        self.assertEqual(page.read_text(), "old")  # this version drew it: nothing to do
+        state.write_text(json.dumps({k: v for k, v in json.loads(state.read_text()).items() if k != "made"}))  # as 2.3 left it
+        self.start()
+        self.assertIn("Search", page.read_text())
+
     def test_never_asks_in_home_folder(self):
         self.assertEqual(self.start(at=self.home), "")
 
@@ -937,13 +947,13 @@ class LiveTest(unittest.TestCase):
 class PluginTest(unittest.TestCase):
     def test_hooks_run_a_file_that_exists_and_never_wait_for_long(self):
         hooks = json.loads((SKILL / "hooks/hooks.json").read_text())["hooks"]
-        self.assertEqual(set(hooks), {"SessionStart", "PostToolUse"})
-        self.assertEqual(hooks["PostToolUse"][0]["matcher"], "Edit|Write|NotebookEdit|Bash")
-        self.assertNotIn("matcher", hooks["SessionStart"][0])
-        for name, async_ in (("SessionStart", None), ("PostToolUse", True)):
-            hook, = hooks[name][0]["hooks"]
-            self.assertEqual((hook["type"], hook["command"], hook["timeout"], hook.get("async")), ("command", "python3", 5, async_))
-            path, = hook["args"]
+        found = [(name, group.get("matcher"), *group["hooks"]) for name, groups in hooks.items() for group in groups]
+        self.assertEqual([(name, matcher, hook["args"][1:]) for name, matcher, hook in found], [
+            ("SessionStart", None, []), ("PostToolUse", "Edit|Write|NotebookEdit|Bash", []), ("PostToolUse", "Read|Grep|Glob", ["look"]),
+            ("SubagentStart", None, []), ("SubagentStop", None, []), ("Stop", None, [])])
+        for name, _, hook in found:  # Claude waits only for the first one
+            self.assertEqual((hook["type"], hook["command"], hook["timeout"], hook.get("async")), ("command", "python3", *((5, None) if name == "SessionStart" else (10, True))))
+            path = hook["args"][0]
             self.assertEqual(Path(path.replace("${CLAUDE_PLUGIN_ROOT}", str(SKILL))), HOOK)
             self.assertTrue(HOOK.exists())
 

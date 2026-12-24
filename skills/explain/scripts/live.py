@@ -42,11 +42,14 @@ OTHER = re.compile(r"(^|/)\.|\.(md|txt|rst|lock|log|toml|ya?ml|ini|cfg|csv|svg|p
 # What is remembered between two calls. started: {feature: {at, by: session, files}}; changed: {feature: {file: [first, last]}};
 # unknown: {file: [first, last]}; paths: {feature: its files}; copies: {working copy: what was seen there};
 # asked: which questions for older maps were asked; nudged: how many features there were when Claude was last asked for a walk;
-# lines and own: which lines of the story are known, and which of them the owner added by hand; begun: /explain is busy since.
+# workers: {agent: where on the map it is and what it does}; left: {agent: when it said goodbye}; tokens: the last count (tokens.py);
+# lines and own: which lines of the story are known, and which of them the owner added by hand; begun: /explain is busy since;
+# drawn: the story on the map; made: with which look.
 EMPTY = {"format": 2, "now": None, "started": {}, "changed": {}, "unknown": {}, "paths": {}, "told": {}, "copies": {}, "lines": [], "own": [],
-         "asked": 0, "nudged": 1, "seen": "", "begun": 0, "written": 0, "drawn": "", "problem": ""}
+         "workers": {}, "left": {}, "tokens": None, "asked": 0, "nudged": 1, "seen": "", "begun": 0, "written": 0, "drawn": "", "made": "", "problem": ""}
 COPY = {"looked": 0, "head": None, "known": {}, "gone": []}
 
+LOOK = ("Read", "Grep", "Glob")
 ASKED = 1  # goes up when there is something new to ask about older maps
 NO_MAP = "There is no map here yet. Type /explain to make one."
 
@@ -158,6 +161,7 @@ class Map:
         # a working copy nobody looked at yet: what changed there since the story was written is news
         self.copy = copies.setdefault(here, {**json.loads(json.dumps(COPY)), "looked": self.state["written"]})
         self._story = None
+        self.agent = None  # whose work this is: None for Claude itself, else the worker of that agent ({} if it left already)
         return self
 
     def __exit__(self, kind, *_):
@@ -174,6 +178,7 @@ class Map:
         replace(self.dir / "state.json", json.dumps(s))
         live = answers().get(str(self.main)) == "yes"
         said = {"story": s["drawn"], "live": live, "problem": s["problem"], "now": s["now"] if live else None,
+                "workers": [{"id": who, **worker} for who, worker in s["workers"].items()] if live else [], "tokens": s["tokens"] if live else None,
                 "started": {name: work["files"] for name, work in s["started"].items()},
                 "changed": {name: list(files) for name, files in s["changed"].items()}, "unknown": list(s["unknown"])}
         replace(self.dir / "live.js", f"globalThis.explainLive({json.dumps(said)});\n")  # so that a project's own checks accept it
@@ -250,7 +255,10 @@ class Map:
             book(started[0])
         if move and work:
             where = "Tests" if test else started[0] if len(started) == 1 else owners[0]
-            s["now"] = {"name": where, "file": path, "at": round(at), "lab": test}
+            if self.agent is None:
+                s["now"] = {"name": where, "file": path, "at": round(at), "lab": test}
+            elif self.agent:
+                self.agent.update(name=where, file=path, lab=test, does="build")
 
     def commits(self, before, after, since):
         """(files that differ between two commits, those of them that were committed here just now)"""
@@ -312,6 +320,42 @@ class Map:
             self.touch(path, True)
             if changed_at:
                 self.copy["known"][path] = changed_at
+
+    # ----- the agents that work for Claude: each one is a small worker on the map
+
+    def worker(self, event):
+        """The worker of the agent that did this. A new one starts at the village square."""
+        s, at, who = self.state, time.time(), str(event["agent_id"])
+        for kind in ("workers", "left"):  # some never say goodbye
+            s[kind] = {k: v for k, v in s[kind].items() if at - (v["at"] if kind == "workers" else v) < 3600}
+        if event["hook_event_name"] == "SubagentStart":
+            s["left"].pop(who, None)
+        elif event["hook_event_name"] == "SubagentStop":
+            s["workers"].pop(who, None)
+            s["left"][who] = at
+        if who in s["left"]:
+            return {}
+        worker = s["workers"].setdefault(who, {"name": "", "file": "", "lab": False, "does": "look", "kind": str(event.get("agent_type") or ""), "job": ""})
+        worker.update(at=round(at), job=worker["job"] or errand(event, who))
+        return worker
+
+    def looks_at(self, path):
+        """The agent reads this file or folder: its worker goes to that house. False if it is no one's, or the owner's secret."""
+        path = Path(os.path.realpath(path))
+        if not self.agent or not path.is_relative_to(self.top):
+            return False
+        path, paths = path.relative_to(self.top).as_posix(), self.state["paths"]
+        if SECRET.search(path) or path.startswith(".explain") or not os.path.lexists(self.top / path):
+            return False
+        test, owners = bool(TEST.search(path + "/" * (self.top / path).is_dir())), self.owners(path)
+        if not owners and not test:  # a folder counts if all that is known of it belongs to one feature
+            inside = [name for name, named in paths.items() if any(p.startswith(path + "/") for p in named)]
+            owners = inside if len(inside) == 1 else []
+        if not owners and not test:
+            return False
+        here = self.agent["name"]
+        self.agent.update(name="Tests" if test else here if here in owners else owners[0], file=path, lab=test, does="look")
+        return True
 
     # ----- the story and its map
 
@@ -382,7 +426,7 @@ class Map:
         if s["now"] and not s["now"].get("lab") and s["now"]["name"] not in texts:
             s["now"] = None
         replace(self.page, page.render(text, self.main))
-        s["drawn"] = page.stamp(text)
+        s.update(drawn=page.stamp(text), made=page.look())
         return wrong
 
     def built(self, name):
@@ -552,7 +596,7 @@ def has_code(main, top, under_git):
     return any(not OTHER.search(f) for f in files)
 
 
-def session_start(folder):
+def session_start(folder, new=False):
     main, top, under_git = folders(folder)
     if main in (Path.home(), Path(main.anchor)):
         return ""
@@ -560,8 +604,13 @@ def session_start(folder):
     if answer == "yes":
         with Map(folder) as m:
             if m.story_file.exists():
+                import page
                 m.sync()
+                if m.state["made"] != page.look():
+                    m.draw()
                 m.scan()
+            if new and m.state["tokens"]:
+                m.state["tokens"]["now"] = [0, 0, 0]
             problem = f" The map has a problem, tell the user: {m.state['problem']}" if m.state["problem"] else ""
         return (f"The live map is on for {main.name}. When a plan is agreed, when you start a feature and when you "
                 f"finish one, tell the map. How: {command('guide')} (run it once, when you first need it).{problem}")
@@ -576,19 +625,68 @@ def session_start(folder):
             f"it prints. If you can't ask questions here, skip this.")
 
 
+def errand(event, who):
+    """What Claude asked this agent to do, in the few words Claude Code notes next to the agent's log; "" if they can't be found."""
+    try:
+        notes = Path(event["transcript_path"]).with_suffix("") / "subagents"
+        note = next(notes.rglob(f"{who if who.startswith('agent-') else 'agent-' + who}.meta.json"))
+        text = " ".join(str(json.loads(note.read_text(encoding="utf-8")).get("description") or "").split())
+        return text if len(text) < 81 else text[:78].rstrip() + "..."
+    except (KeyError, TypeError, OSError, ValueError, StopIteration):
+        return ""
+
+
+def named_in(command, folder):
+    """The files and folders that a command names."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        words = command.split()
+    return [os.path.join(folder, word) for word in (w.strip(";,|&()<>'\"") for w in words[:200]) if "/" in word or "." in word]
+
+
 def after_tool(event):
-    tool, given = event.get("tool_name"), event.get("tool_input") or {}
+    tool, given, agent = event.get("tool_name"), event.get("tool_input") or {}, event.get("agent_id")
     file = given.get("file_path") or given.get("notebook_path")
-    if tool != "Bash" and not file:
+    if tool in LOOK and not agent or tool != "Bash" and tool not in LOOK and not file:
         return
     where = Path(file).parent if file else Path(event["cwd"])
     main, _, _ = folders(where)
     if answers().get(str(main)) != "yes" or not (main / ".explain/story.md").exists():
         return
     with Map(where) as m:
+        if agent:
+            m.agent = m.worker(event)
+        if tool in LOOK:
+            m.looks_at(file or os.path.join(event["cwd"], given.get("path") or ""))
+            return
         if not file or Path(os.path.realpath(file)) != m.story_file:
             m.sync()
+        if m.agent:
+            m.agent["does"] = "look"
         m.edited(file) if file else m.scan(move=True)
+        if m.agent and tool == "Bash" and m.agent["does"] == "look":
+            any(m.looks_at(path) for path in named_in(given.get("command") or "", event["cwd"]))
+
+
+def live_map(event):
+    """The project of this session, if its map is live."""
+    main = folders(event["cwd"])[0]
+    return main if answers().get(str(main)) == "yes" and (main / ".explain/story.md").exists() else None
+
+
+def tally(event):
+    """Count the tokens again: now and then while Claude works, and whenever Claude or an agent is done."""
+    main, log, done = live_map(event), Path(event.get("transcript_path") or ""), event["hook_event_name"] != "PostToolUse"
+    if not main or log.suffix != ".jsonl" or not log.exists():
+        return
+    if done:
+        time.sleep(.5)  # the last words reach the log a little later
+    import tokens
+    count = tokens.count(main / ".explain", main, log, always=done)
+    if count:
+        with Map(event["cwd"]) as m:
+            m.state["tokens"] = count
 
 
 def hook(text):
@@ -601,11 +699,16 @@ def hook(text):
         sys.stdout.reconfigure(errors="replace")
         event = json.loads(text)
         if event.get("hook_event_name") == "SessionStart":
-            note = session_start(event["cwd"])
+            note = session_start(event["cwd"], event.get("source") in ("startup", "clear"))
             if note:
                 print(note)
+        elif event.get("hook_event_name") in ("SubagentStart", "SubagentStop") and live_map(event):
+            with Map(event["cwd"]) as m:
+                m.worker(event)
         elif event.get("hook_event_name") == "PostToolUse":
             after_tool(event)
+        if event.get("hook_event_name") in ("PostToolUse", "SubagentStop", "Stop"):
+            tally(event)
     except Exception as error:
         try:
             log = folders(event["cwd"])[0] / ".explain"

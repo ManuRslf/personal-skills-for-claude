@@ -80,25 +80,39 @@ function layer() {  // everything that stands still, as large as the window or l
 
 // ---- what is on the screen: the whole map, or the close-up of one house
 const cv = $('#world'), cx = cv.getContext('2d'), names = $('#names');
+let spare = 0, ways = {};  // spare: kept free at the bottom for the count of tokens, if that would cover a house; ways: walks between two houses
 let whole, near = null, scene, back, S = 2, cam = [0, 0], pan = null, drag = null, move = null, fade = 1, begin = true;
 let here = TOWN, hero = null, walk = null, open = null, over = -1, now = -1;
 let calm = matchMedia('(prefers-reduced-motion:reduce)').matches, T = 1500, last = 0;
 const cur = F.map(() => ({ x: 0, y: 0, a: 0 }));  // where each house is on the screen now, and how clear
 const small = () => innerWidth <= WIDE;
 const at = i => near ? near.spots[i] : whole.spots[i];
-const busy = i => F[i].st == 'cooking' || F[i].work || (i == now && !F[i].place);
+const busy = i => F[i].st == 'cooking' || F[i].work || !F[i].place && (i == now || staying(i).some(m => m.does == 'build'));
 const stand = i => { const [x, y] = at(i); return [x + (F[i].look == 'town' ? 16 : 24), y + 35]; };
 function room() {
-  const side = open !== null && !small() ? SIDE : 0, low = open !== null ? small() ? innerHeight * .62 : LOW : tour >= 0 ? tall + 26 : LOW;
+  const side = open !== null && !small() ? SIDE : 0, low = open !== null ? small() ? innerHeight * .62 : LOW + spare : tour >= 0 ? tall + 26 : LOW + spare;
   return [innerWidth - side, innerHeight - low - TOP];
+}
+function plan(free) {  // where everything goes, with this much kept free at the bottom
+  spare = free; const high = innerHeight - TOP - LOW - spare;
+  whole = wholeMap(F, D.groups, { w: innerWidth, h: high });
+  near = open !== null && !F[open].place && !small() ? closeUp(open, needs(open), helps(open), { w: innerWidth - SIDE, h: high }, E.some(e => e.why && (e.a == open || e.b == open))) : null;
+  if (near && (near.w * near.S > innerWidth - SIDE || near.h * near.S > high)) near = null;  // no room: the lit map and the lists in the panel
+  scene = near || whole; S = scene.S;
+}
+function corner() {  // the count of tokens stands in a corner at the bottom; false if it would cover a house there
+  const b = $('#spent'), [w, h] = room(), x = (w - scene.w * S) / 2, y = TOP + (h - scene.h * S) / 2, top = innerHeight - 22 - b.offsetHeight;
+  b.style.left = '16px'; if (!b.offsetWidth) return true;
+  const low = [...F.flatMap((f, i) => at(i) ? [[at(i)[0] * S + x, (f.w / 2 + 8) * S, at(i)[1] * S + y + 41 * S + (near ? 104 : 72)]] : []), ...scene.boxes.map(o => [(o.x + o.w / 2) * S + x, 150, o.y * S + y + 20])].filter(([, , end]) => end > top);
+  const spot = scene.w * S > w || scene.h * S > h ? undefined : [16, w - 16 - b.offsetWidth].find(l => l > 15 && !low.some(([mid, half]) => mid + half > l - 6 && mid - half < l + b.offsetWidth + 6));
+  if (spot !== undefined) b.style.left = spot + 'px';
+  return spot !== undefined;
 }
 function arrange(smooth) {  // everything gets its place; `smooth` lets the houses glide there
   const from = cur.map(p => ({ ...p })), me = hero && [(hero[0] - cam[0]) * S, (hero[1] - cam[1]) * S];
-  whole = wholeMap(F, D.groups, { w: innerWidth, h: innerHeight - TOP - LOW });
-  near = open !== null && !F[open].place && !small() ? closeUp(open, needs(open), helps(open), { w: innerWidth - SIDE, h: innerHeight - TOP - LOW }, E.some(e => e.why && (e.a == open || e.b == open))) : null;
-  if (near && (near.w * near.S > innerWidth - SIDE || near.h * near.S > innerHeight - TOP - LOW)) near = null;  // no room: the lit map and the lists in the panel
-  scene = near || whole; S = scene.S; walk = track = null;
-  pan = begin && here == TOWN && whole.h * S > innerHeight - TOP - LOW ? Object.assign([0, 0], { start: 1 }) : null;  // a high map starts at the top
+  plan(0); if (!corner()) plan($('#spent').offsetHeight + 8);
+  walk = track = null; ways = {}; crew.forEach(m => { m.walk = null; m.i = m.to; });
+  pan = begin && here == TOWN && whole.h * S > innerHeight - TOP - LOW - spare ? Object.assign([0, 0], { start: 1 }) : null;  // a high map starts at the top
   cv.width = Math.ceil(innerWidth / S); cv.height = Math.ceil(innerHeight / S);
   cv.style.width = cv.width * S + 'px'; cv.style.height = cv.height * S + 'px';
   names.classList.toggle('far', S < 2); document.body.classList.toggle('close', !!near); document.body.classList.toggle('open', open !== null); $('#whole').hidden = !near;
@@ -183,7 +197,7 @@ function shown() {  // the house whose links are lit on the whole map
   const how = linked(me), most = main(me);
   return { me, how, weak: Object.keys(how).map(Number).filter(k => !most.includes(k)) };
 }
-function count() {
+function count() {  // how many houses of each kind
   $('#bar').replaceChildren(); $('#sum').textContent = Object.keys(KIND).map(s => {
     const list = real.filter(f => f.st == s);
     list.forEach(() => { const i = document.createElement('i'); i.className = s; $('#bar').append(i); });
@@ -195,10 +209,10 @@ function tell() {  // the names: their color, the small second line, and the sen
   const lit = shown(), how = lit ? lit.how : near ? linked(open) : {};
   $$('#names>button').forEach((b, i) => {
     const stops = lit && lit.tour ? W.flatMap((w, k) => w.i == i ? [k + 1] : []).join(' and ') : '';
-    const f = F[i], weak = !!lit && lit.weak.includes(i), why = near && near.why && how[i] && i != now ? reason(open, i) : '', extra = i == now ? 'Claude is working here' : f.changed.length ? 'changed' : i == TOWN ? 'village square' : star(i) && !near ? `★ helps ${helps(i).length} others` : '';
+    const f = F[i], weak = !!lit && lit.weak.includes(i), why = near && near.why && how[i] && i != now ? reason(open, i) : '', team = staying(i).length, extra = i == now ? 'Claude is working here' : team ? `${team} worker${team > 1 ? 's' : ''} here` : f.changed.length ? 'changed' : i == TOWN ? 'village square' : star(i) && !near ? `★ helps ${helps(i).length} others` : '';
     b.className = `house px ${f.st} ${how[i] || ''}${weak ? ' weak' : ''}${lit && lit.me == i ? ' me' : ''}${star(i) && !near ? ' star' : ''}`;
     b.setAttribute('aria-pressed', i === open);
-    b.setAttribute('aria-label', `${f.name}${f.place ? '' : ', ' + f.st}, looks like a ${PLACES[f.look][0].toLowerCase()}${f.fresh ? ', new since you last looked' : ''}${stops ? ', stop ' + stops : how[i] ? ', ' + (why || bond(how[i], lit ? lit.me : open, i)) : star(i) ? `, helps ${helps(i).length} others` : ''}`);
+    b.setAttribute('aria-label', `${f.name}${f.place ? '' : ', ' + f.st}, looks like a ${PLACES[f.look][0].toLowerCase()}${f.fresh ? ', new since you last looked' : ''}${team ? `, ${team} worker${team > 1 ? 's' : ''} here` : ''}${stops ? ', stop ' + stops : how[i] ? ', ' + (why || bond(how[i], lit ? lit.me : open, i)) : star(i) ? `, helps ${helps(i).length} others` : ''}`);
     $('em', b).textContent = stops ? 'stop ' + stops : why || (lit && how[i] && !weak || near && how[i] == 'both' ? bond(how[i], lit ? lit.me : open, i) : extra);
   });
   const hud = $('#hud'), talk = !!lit && !lit.tour && open === null && !small();
@@ -216,7 +230,8 @@ function bubble() {  // next to the town if there is room, else in the top strip
   const b = $('#say'), [tx, ty] = whole.spots[TOWN];
   if (b.hidden) return;
   const px = (v, k) => (v - cam[k]) * S, put = (x, y, name = '', most = '') => { b.className = name; b.style.maxWidth = most; b.style.left = x === null ? '' : x + 'px'; b.style.top = y === null ? '' : y + 'px'; };
-  const used = [...whole.boxes.map(o => [px(o.x, 0), px(o.y, 1) - 20, px(o.x + o.w, 0), px(o.y + o.h, 1)]), ...F.flatMap((f, i) => i == TOWN ? [] : [[cur[i].x - f.w / 2 * S, cur[i].y - 20 * S, cur[i].x + f.w / 2 * S, cur[i].y + 66 * S]])];
+  const used = [...whole.boxes.map(o => [px(o.x, 0), px(o.y, 1) - 20, px(o.x + o.w, 0), px(o.y + o.h, 1)]), ...F.flatMap((f, i) => i == TOWN ? [] : [[cur[i].x - f.w / 2 * S, cur[i].y - 20 * S, cur[i].x + f.w / 2 * S, cur[i].y + 66 * S]])], card = $('#spent').getBoundingClientRect();
+  if (card.width) used.push([card.left, card.top, card.right, card.bottom]);
   const free = (x, y) => x + b.offsetWidth < innerWidth && y + b.offsetHeight < innerHeight && !used.some(([l, t, r, u]) => x < r && x + b.offsetWidth > l && y < u && y + b.offsetHeight > t);
   put(null, null);
   const x = px(tx + F[TOWN].w / 2 + 3, 0), y = px(ty + 10, 1), strip = $('#top').getBoundingClientRect().right + 12;
@@ -267,13 +282,72 @@ function stop(k) {  // go to this stop of the walk; -1 ends it
   tell();
 }
 function card() {
-  $('#tour').hidden = tour < 0 || open !== null; $('#follow').hidden = W.length < 2 || tour >= 0 || open !== null; tall = $('#tour').offsetHeight;
+  document.body.classList.toggle('walking', tour >= 0); $('#tour').hidden = tour < 0 || open !== null; $('#follow').hidden = W.length < 2 || tour >= 0 || open !== null; tall = $('#tour').offsetHeight;
 }
 function travel(i) {
   if (pan && pan.start) pan = null;
   const r = i == here || calm ? [] : route(here, i);
   here = i; tell();
   walk = r.length > 1 ? { r, at: 0, v: Math.max(75, r.length / 1.7) } : null; track = tour >= 0 && walk ? r : null;
+}
+
+// ---- the agents that work for Claude: each is a small worker that comes from the village square, looks around at a house and goes home when it is done
+const crew = new Map(); let met = false, out = [];  // out: those that live.js names and that did something in the last ten minutes
+const staying = i => [...crew.values()].filter(m => m.i == i && !m.walk);
+const some = n => n == 1 ? 'A worker' : `${n} workers`;
+function staff() {  // every second: who is out, and where
+  const was = JSON.stringify(out);
+  out = (told && told.workers || []).filter(w => Date.now() / 1000 - w.at < 600).map(w => { const i = w.lab ? LAB : real.findIndex(f => f.name == w.name); return { id: w.id, to: i < 0 ? TOWN : i, does: w.does, job: w.job || (w.kind ? `${w.kind} agent` : 'an agent'), file: w.file }; });
+  if (JSON.stringify(out) == was) return;
+  out.forEach(w => {
+    let m = crew.get(w.id);
+    if (!m) { const i = met ? TOWN : w.to, k = staying(i).length; crew.set(w.id, m = { i, t: since([2, 0, 4, 7, 3, 1, 5, 6][k % 8]), stay: 9, walk: null, coat: crew.size % COATS.length }); }
+    m.to = w.to; m.does = w.does; m.gone = false;
+  });
+  crew.forEach((m, id) => { if (!out.some(w => w.id == id)) { m.gone = true; m.to = TOWN; } });
+  met = met || !!told; $('#live span').textContent = out.length ? `, ${out.length} worker${out.length > 1 ? 's' : ''}` : '';
+  notes(); tell();
+}
+function spot(i, p) { const [x, y] = at(i); return [x + p.x * F[i].w / 64, y + p.y]; }
+function shift(dt) {  // the workers move on
+  let asked = false, moved = false;
+  crew.forEach((m, id) => {
+    if (m.walk) {
+      m.walk.at += m.walk.v * dt / 1000;
+      if (m.walk.at >= m.walk.r.length - 1) { m.walk = null; m.i = m.walkTo; m.t = since(2); m.stay = 0; moved = true; }
+      return;
+    }
+    if (!calm) { m.t += dt / 1000; m.stay += dt / 1000; }
+    if (m.to == m.i) { if (m.gone) { crew.delete(id); moved = true; } return; }
+    if (near || calm || open !== null && small()) { m.t = since([2, 0, 4, 7, 3, 1, 5, 6][staying(m.to).length % 8]); m.i = m.to; moved = true; return; }
+    if (move || asked || !m.gone && m.stay < 3) return;  // first it looks around for a while
+    const p = around(m.t); if (p.y < 36) { m.t += dt / 250; return; }  // it leaves from the front, and hurries to get there
+    const key = m.i + ' ' + m.to; if (!ways[key]) { asked = true; ways[key] = route(m.i, m.to); }  // finding a way takes time: one in each picture
+    const r = straight(straight([spot(m.i, p)], [ways[key][0]]).concat(ways[key]), [spot(m.to, around(since(2)))]);
+    m.walk = { r, at: 0, v: Math.max(62, r.length / 3.2) }; m.walkTo = m.to; moved = true;
+  });
+  if (moved) tell();
+}
+function team(c, i, x, y, front) {  // the workers at this house, behind it or in front of it
+  staying(i).slice(0, 8).forEach(m => { const p = around(m.t); if (p.y > 26 == front) agent(c, Math.round(x + p.x * F[i].w / 64), Math.round(y + p.y), T, m.coat, m.does == 'build', p); });
+}
+
+// ---- what Claude used: tokens, and what they would cost
+let paid = null;
+const amount = n => n < 1000 ? String(n) : n < 999500 ? Math.round(n / 1000) + 'k' : (n / 1e6).toFixed(n < 99.95e6 ? 1 : 0) + 'M';
+const money = v => `${paid.currency} ${v > 0 && v < .005 ? '0.01' : v < 1000 ? v.toFixed(2) : Math.round(v)}`;
+const day = s => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+function purse() {
+  const b = $('#spent'), size = b.offsetHeight + ' ' + b.hidden; paid = told.tokens || null; b.hidden = !paid; const over = paid && paid.more ? 'over ' : '';
+  const p = $(`#text>article[data-i="${TOWN}"] .paid`); p.hidden = !paid;
+  if (paid) {
+    const cells = [['This session', amount(paid.now[0]) + ' tokens', over + money(paid.now[1])], [paid.counting ? 'Project (counting)' : 'Whole project', amount(paid.all[0]) + ' tokens', over + money(paid.all[1])], ...(paid.all[2] > .005 ? [['Saved by reuse', '', money(paid.all[2])]] : [])];
+    $('span', b).replaceChildren(...cells.flat().map((s, k) => { const c = document.createElement(k % 3 ? 'b' : 'i'); c.textContent = s; return c; }));
+    p.textContent = `Tokens are what Claude and its agents read and wrote. They are counted from the logs on this computer${paid.since ? `, since ${day(paid.since)}` : ''}. The price is what they cost without a subscription (prices of ${day(paid.checked)}, 1 dollar = ${paid.currency} ${paid.per_dollar.toFixed(2)}). With a subscription you pay its fixed price instead.`
+      + (paid.more ? ' Some have no known price, so the real sum is higher.' : '')
+      + (paid.all[2] > .005 ? ` Saved by reuse: Claude reads most of its earlier text again at a low price. At the full price, this project would cost ${money(paid.all[2])} more.` : '');
+  }
+  if (size != b.offsetHeight + ' ' + b.hidden) arrange(!begin);
 }
 
 // ---- the panel
@@ -316,9 +390,11 @@ function stage() {
   for (let i = 0; i < 3; i++) { const u = (T / 40000 + i * .37) % 1.2 - .1; dot(c, '#fff', u * w, 4 + i * 5, 14, 3); dot(c, '#fff', u * w + 3, 3 + i * 5, 8, 5); }
   dot(c, g[0], 0, h - 11, w, 11); dot(c, g[2], 0, h - 11, w, 1);
   for (let i = 0; i < 40; i++) dot(c, g[1], rnd(i, 7) * w, h - 9 + rnd(i, 8) * 9);
+  team(c, open, mx, h - 42, false);
   if (busy(open)) { place(c, f.look, KIND[f.st], mx + 34, h - 8); builder(c, mx - 24, h - 5, T); }
   else if (f.st == 'planned') place(c, f.look, 'faint', mx, h - 7);
   else { place(c, f.look, 'solid', mx, h - 8); alive(c, f.look, mx, h - 8, T); if (f.look != 'town') { put(c, TREE, mx - 52, h - 19); put(c, TREE, mx + 42, h - 17); } }
+  team(c, open, mx, h - 42, true);
 }
 
 // ---- what is happening now
@@ -332,20 +408,29 @@ function news() {
   });
   if (F.map(f => f.st).join() != before) { art = {}; count(); }
   $('#live').hidden = !d.live; $('#problem').hidden = !d.problem; $('#problem').textContent = d.problem || '';
+  notes(); purse(); tell();
+  if (d.story && d.story != D.stamp && keep('tried') != d.story) again(d.story);
+}
+function notes() {  // the sentence above the text of a house
+  const d = told;
   F.forEach((f, i) => {
-    const note = $(`#text>article[data-i="${i}"] .note`), lines = [];
+    const note = $(`#text>article[data-i="${i}"] .note:not(.fresh)`), lines = [];
     if (f.work) lines.push(`Claude is ${f.base == 'built' ? 'changing' : 'building'} this.` + (f.files.length ? ` Files so far: ${many(f.files)}.` : ''));
     else if (f.changed.length) lines.push(`Changed since this was written: ${many(f.changed)}.`);
+    for (const [does, one, more] of [['look', 'looks around', 'look around'], ['build', 'builds', 'build']]) {
+      const list = out.filter(w => w.to == i && w.does == does && i != TOWN);
+      if (list.length) lines.push(`${some(list.length)} ${list.length > 1 ? more : one} here: ${many(list.map(w => w.job + (w.file ? ` (${w.file})` : '')), 5)}.`);
+    }
+    if (i == TOWN && out.length) lines.push(`${some(out.length)} ${out.length > 1 ? 'are' : 'is'} out: ${many(out.map(w => w.job + (w.to == TOWN ? '' : ` (at ${F[w.to].name})`)))}.`);
     if (i == TOWN && d.unknown && d.unknown.length) lines.push(`New files that belong to no feature yet: ${many(d.unknown)}.`);
     note.textContent = lines.join(' '); note.hidden = !lines.length;
   });
-  tell();
-  if (d.story && d.story != D.stamp && keep('tried') != d.story) again(d.story);
 }
 function fresh() {  // which house Claude works on; after ten quiet minutes nobody does
   const d = told, n = d && d.now, was = now;
   now = n && Date.now() / 1000 - n.at < 600 ? (n.lab ? LAB : real.findIndex(f => f.name == n.name)) : -1;
   if (now != was) tell();
+  if (d) staff();
 }
 function follow() { if (now >= 0 && now != here && open === null && tour < 0) { say(''); travel(now); } }
 function keep(key, value) {  // survives loading the page again; some browsers refuse, then the page just starts fresh
@@ -366,8 +451,10 @@ function house(c, i, x, y, mark, thin) {
   const f = F[i], w = f.look == 'town' ? -1 : -3, b = busy(i);
   c.drawImage(ground(i, mark, thin), x - f.w / 2 - 12, y - 12);
   if (f.st == 'built' && f.look != 'town' && !b) put(c, TREE, x - f.w / 2 + 3, y + 6);
+  team(c, i, x, y, false);
   place(c, f.look, KIND[f.st], x + (b ? 9 : w), y + (b ? 23 : 28));
   if (b) builder(c, x - 11, y + 37, T); else if (f.st != 'planned') alive(c, f.look, x + w, y + 28, T + i * 700);
+  team(c, i, x, y, true);
   if (f.fresh) pennant(c, x + f.w / 2 - 11, y - 11, T);
 }
 function frame(time) {
@@ -382,7 +469,7 @@ function frame(time) {
     if (walk.at >= walk.r.length - 1) walk = null;
   }
   if (!walk) { hero = stand(near ? open : here); if (!move) follow(); }
-  look(); seat(dt);
+  shift(dt); look(); seat(dt);
   const c = cx, ox = Math.round(-cam[0]), oy = Math.round(-cam[1]), lit = shown();
   c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = grass; c.translate(ox, oy); c.fillRect(-ox, -oy, cv.width, cv.height); c.translate(-ox, -oy);
   c.globalAlpha = fade; c.drawImage(back.image, ox - back.w, oy - back.h); c.globalAlpha = 1;
@@ -395,6 +482,7 @@ function frame(time) {
     tmp.clearRect(0, 0, 150, 116); house(tmp, i, 75, 46, mark, thin);
     c.globalAlpha = p.a; c.drawImage(tmp.canvas, x - 75, y - 46); c.globalAlpha = 1;
   });
+  if (!near && !move) crew.forEach(m => { if (!m.walk) return; const k = m.walk.at | 0, p = m.walk.r[k], q = m.walk.r[Math.max(0, k - 3)]; c.globalAlpha = lit ? .4 : 1; agent(c, Math.round(p[0] - cam[0]), Math.round(p[1] - cam[1]), T, m.coat, m.does == 'build', { step: true, flip: p[0] < q[0] }); c.globalAlpha = 1; });
   const e = move ? 1 - (1 - move.t) ** 3 : 1, me = move && move.me, to = [(hero[0] - cam[0]) * S, (hero[1] - cam[1]) * S], [hx, hy] = me ? [0, 1].map(k => me[k] + (to[k] - me[k]) * e) : to;
   const X = Math.round(hx / S) - 6, Y = Math.round(hy / S) - 15, step = walk || me ? [0, 1, 0, 2][(T / 110 | 0) % 4] : 0, up = step ? 1 : 0;
   c.globalAlpha = .25; dot(c, '#1b2a3a', X + 2, Y + 14, 8, 2); c.globalAlpha = 1;
@@ -424,7 +512,7 @@ document.addEventListener('click', e => {
 });
 $('#shut').onclick = $('#whole').onclick = shut;
 function pause(on) { calm = on; $('#pause').setAttribute('aria-pressed', on); $('#pause b').firstChild.data = on ? 'Play' : 'Pause'; $('#pause').title = (on ? 'Play' : 'Pause') + ' animation'; }
-$('#pause').onclick = () => pause(!calm);
+$('#pause').onclick = () => pause(!calm); $('#spent').onclick = () => show(TOWN);
 $('#follow').onclick = () => stop(0); $('#leave').onclick = () => stop(-1); $('#prev').onclick = () => stop(Math.max(0, tour - 1)); $('#next').onclick = () => stop(tour == W.length - 1 ? -1 : tour + 1);
 const under = e => cur.findIndex((p, i) => at(i) && Math.abs(e.clientX - p.x) < F[i].w / 2 * S && e.clientY > p.y - 14 * S && e.clientY < p.y + 48 * S);
 addEventListener('pointerdown', e => { if (e.target == cv || e.target.closest('.house')) drag = { x: e.clientX, y: e.clientY, cam: [...cam] }; });

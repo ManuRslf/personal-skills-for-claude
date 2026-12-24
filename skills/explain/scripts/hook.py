@@ -1,4 +1,4 @@
-"""What Claude Code runs at the start of a session and after every change, in every project.
+"""What Claude Code runs at the start of a session, after every change, and when an agent or Claude itself is done, in every project.
 
 Most projects have no live map. So after a change this first looks if there is one at all, before it
 loads anything big, and stays silent whatever happens.
@@ -15,6 +15,8 @@ def answers_file():
 
 def main():
     event = sys.stdin.read()
+    if sys.argv[1:] == ["look"] and '"agent_id"' not in event:
+        return  # Claude itself only read something
     if '"SessionStart"' not in event:
         with open(answers_file(), encoding="utf-8") as file:
             if '"yes"' not in file.read():

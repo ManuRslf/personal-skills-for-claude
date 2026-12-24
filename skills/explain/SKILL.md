@@ -7,7 +7,7 @@ context: fork
 background: false
 allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/live.py" *)
 metadata:
-  version: "2.3.0"
+  version: "2.4.0"
 ---
 
 # Explain this project to its owner

@@ -1,5 +1,5 @@
 // The small drawings: builder, character, trees, the ground of a house. One letter is one pixel in the colour of P.
-const P={k:'#2b2540',s:'#f8cda6',d:'#e0a27c',r:'#dc4b3e',b:'#3d74cf',B:'#2c559c',n:'#8a5632',N:'#5f3a22',m:'#59647a',M:'#8b98b0',y:'#ffd24a',o:'#f58b2c',p:'#3b4768',c:'#fff1d6',C:'#e9cfa2',g:'#5fb765',G:'#3f8f4c',e:'#ffe58a'};
+const P={k:'#2b2540',s:'#f8cda6',d:'#e0a27c',r:'#dc4b3e',b:'#3d74cf',B:'#2c559c',n:'#8a5632',N:'#5f3a22',m:'#59647a',M:'#8b98b0',y:'#ffd24a',o:'#f58b2c',p:'#3b4768',c:'#fff1d6',C:'#e9cfa2',g:'#5fb765',G:'#3f8f4c',e:'#ffe58a',v:'#8757c9',t:'#1f9c98',q:'#dd5794'};
 const BUILDER=`....kkkkkkk.....
 ...kyyyyyyyk....
 ..kyeeyyyyyyk...
@@ -79,6 +79,30 @@ function builder(c,x,base,t){
  line(c,P.k,sx-1,sy-1,hx-1,hy-1,4);line(c,P.b,sx,sy,hx,hy,2);line(c,P.N,hx,hy,ex,ey,2);
  line(c,P.k,ex-nx*4-1,ey-ny*4-1,ex+nx*4-1,ey+ny*4-1,5);line(c,P.M,ex-nx*3,ey-ny*3,ex+nx*3,ey+ny*3,3);dot(c,P.s,hx-1,hy-1,3,3);
  if(hit){const v=(u-.62)/.24;c.globalAlpha=1-v;for(let i=0;i<5;i++)dot(c,i%2?'#ffd24a':'#fff',ex+(i-2)*(2+v*3),by-3-Math.sin(v*3.14)*(3+i%3*2),1+(i%2),1+(i%2));c.globalAlpha=1}}
+// an agent that works for Claude: a small human with a magnifying glass, or with a hammer if it changes something; (x, y) is where the feet are
+const WORKER=`..kkkkk..
+.khhhhhk.
+kkkkkkkkk
+.ksksksk.
+.ksssssk.
+.kkhhhkk.
+kshhhhhsk
+.khhhhhk.`,FEET=[`..kpkpk..
+..kk.kk..`,`..kpkkk..
+..kk.....`,`..kkkpk..
+.....kk..`],COATS=['r','g','v','t','q','M'],DRESSED=COATS.map(q=>WORKER.replace(/h/g,q)),ASK=['111','001','011','000','010'];
+function agent(c,x,y,t,coat,builds,pose){
+ const step=pose.step?[0,1,0,2][(t/120|0)%4]:0,up=step?1:0,d=pose.flip?-1:1,still=!pose.step,Y=y-10-up;
+ c.globalAlpha*=.25;dot(c,'#1b2a3a',x-3,y-1,7,2);c.globalAlpha*=4;
+ put(c,FEET[step],x-4,y-2-up);put(c,DRESSED[coat],x-4,Y);
+ if(builds){const hit=still&&t/260%2<1,a=hit?.2:-1.1,hx=x+5*d,hy=Y+7,ex=hx+Math.cos(a)*6*d,ey=hy+Math.sin(a)*6;line(c,P.k,hx-1,hy-1,ex-1,ey-1,3);line(c,P.n,hx,hy,ex,ey);dot(c,P.k,ex-2,ey-2,5,4);dot(c,P.M,ex-1,ey-1,3,2);if(hit){dot(c,'#ffd24a',ex+3*d,ey-2);dot(c,'#fff',ex+4*d,ey+1)}return}
+ const gx=x+7*d,gy=still?Y+4:Y+7;line(c,P.N,gx-d,gy+3,gx-2*d,gy+4);dot(c,P.k,gx-1,gy-2,3,5);dot(c,P.k,gx-2,gy-1,5,3);dot(c,'#d3f1ff',gx-1,gy-1,3,3);dot(c,'#fff',gx-1+(t/300|0)%3,gy-1);
+ if(pose.asks){dot(c,P.k,x-3,Y-10,7,9);dot(c,P.k,x-4,Y-9,9,7);dot(c,'#fff',x-3,Y-9,7,7);dot(c,'#fff',x-2,Y-10,5,9);dot(c,P.k,x-1,Y-1,2,1);ASK.forEach((r,j)=>[...r].forEach((q,i)=>q=='1'&&dot(c,'#1f55c4',x-1+i,Y-8+j)))}}
+// one round around a house, 64 wide, from the middle of its back edge: [x, y, stops here to look]
+const LOOP=[[-22,39,1],[-6,40],[12,40,1],[27,37],[30,22,1],[20,8],[-20,8],[-30,22,1]];
+const LAP=LOOP.flatMap(([x,y,stop],k)=>{const[a,b]=LOOP[(k+1)%LOOP.length];return[...(stop?[{x,y,a:x,b:y,d:2.4,stop,k}]:[]),{x,y,a,b,d:Math.hypot(a-x,b-y)/15,k}]}),ROUND=LAP.reduce((n,l)=>n+l.d,0);
+const since=k=>LAP.slice(0,LAP.findIndex(l=>l.k==k)).reduce((n,l)=>n+l.d,0);  // when the round is at this corner
+function around(t){t%=ROUND;for(const l of LAP){if(t<l.d){const e=t/l.d;return{x:l.x+(l.a-l.x)*e,y:l.y+(l.b-l.y)*e,step:!l.stop,flip:l.stop?l.x>0:l.a<l.x,asks:l.stop&&l.k!=2&&t>.5}}t-=l.d}return around(0)}
 // a red flag that says NEW, for what changed since the reader last looked
 const NEW=['1001 111 10101','1101 100 10101','1011 110 10101','1001 100 10101','1001 111 01010'];
 function pennant(c,x,y,t){dot(c,P.k,x-1,y-1,3,24);dot(c,'#c9a26d',x,y,1,22);dot(c,P.k,x+1,y-1,20,11);dot(c,'#e02f3a',x+2,y,18,9);if(t/500%2<1)dot(c,'#f4646c',x+2,y,18,1);

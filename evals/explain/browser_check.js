@@ -5,9 +5,10 @@
 // SHOTS: an existing folder for pictures, or '' for none.
 async (first) => {
   const SITE = 'http://127.0.0.1:8932/', SHOTS = '';
-  // a hidden browser, so that a real mouse on the screen can't disturb; each part has its own page, and they run together
+  // a hidden browser, so that a real mouse on the screen can't disturb; each part has its own page; a few run at the same time, more would make the pictures too slow to measure
   const browser = await first.context().browser().browserType().launch({ headless: true, channel: 'chrome' });
-  const part = async (title, work) => {
+  const part = (title, work) => async () => {
+    const begun = Date.now();
     const context = await browser.newContext(), page = await context.newPage(), out = [], bad = [], state = { live: null };  // live: what live.js says; null: there is no such file
     const ok = (name, value) => out.push((value ? 'ok   ' : 'FAIL ') + name);
     const shot = async name => { if (SHOTS) await page.screenshot({ path: SHOTS + name + '.png' }); };
@@ -27,7 +28,7 @@ async (first) => {
     try { await load(); const base = await page.evaluate(() => ({ story: D.stamp, live: true, now: null, started: {}, changed: {}, unknown: [], problem: '' })); await work({ page, ok, out, shot, wait, until, drawn, load, index, opened, go, seen, now, state, base }); }
     catch (e) { bad.push(title + ': ' + e.message.slice(0, 600)); }
     await context.close();
-    return { out: out.map(o => o.replace(/^(\S+ +)/, `$1${title}: `)), bad };
+    return { out: out.map(o => o.replace(/^(\S+ +)/, `$1${title}: `)), bad, took: `${title} ${Math.round((Date.now() - begun) / 1000)}` };
   };
   const walking = ({ page, until, wait }) => ({
     arrived: async () => { await until(() => !walk && !move); await wait(700); },
@@ -44,6 +45,23 @@ async (first) => {
     if (file != 'hub') return;
     ok('a stop says what it gets from earlier stops', await page.evaluate(() => { const told = W.map((w, k) => { stop(k); return [w.i, $('#stop').textContent, W.slice(0, k).map(x => x.i)]; }); return told.some(([i, text]) => text.includes(' gives it ')) && told.every(([i, text, past]) => !text.includes(' gives it ') || E.some(e => e.a == i && past.includes(e.b) && text.includes(`${F[e.b].name} gives it ${e.why}`))); }));
     ok('the last button ends it, and nothing stays lit', (await page.locator('#next').textContent()) === 'Done' && await page.locator('#next').click().then(() => until(() => tour < 0 && $('#tour').hidden && !$('#follow').hidden && cur.every(p => p.a == 1))).then(() => true, () => false));
+  };
+  const USED = { now: [1234567, 1.3042, 5.1], all: [108240954, 62.956284, 324.232361], since: '2026-12-22', counting: false, more: false, currency: 'CHF', per_dollar: .8648, checked: '2026-12-24' };
+  const at_work = list => list.map(([id, name, more = {}]) => ({ id, name, kind: 'Explore', job: 'Find ' + id, file: 'app/x.py', lab: false, does: 'look', at: Date.now() / 1000, ...more }));
+  const purse = (w, h) => async ({ page, ok, shot, until, drawn, load, base, state }) => {  // the count of tokens never covers a house, a name or a sign that can't be dragged away
+    for (const file of ['map', 'none', 'five', 'hub', 'long', 'thirty']) {
+      state.live = { ...base, story: '', tokens: USED }; await load(w, h, file); await until(() => !$('#spent').hidden && !move);
+      const look = () => page.evaluate(() => {
+        const c = $('#spent').getBoundingClientRect(), hit = r => r.left < c.right - 1 && r.right > c.left + 1 && r.top < c.bottom - 1 && r.bottom > c.top + 1, [x, y] = room(), fits = scene.w * S <= x && scene.h * S <= y;
+        const land = F.flatMap((f, i) => at(i) ? [{ n: f.name, left: cur[i].x - f.w / 2 * S, right: cur[i].x + f.w / 2 * S, top: cur[i].y - 20 * S, bottom: cur[i].y + 42 * S }] : []);
+        const names = $$('.house').filter((b, i) => at(i)).map((b, i) => Object.assign(b.getBoundingClientRect(), { n: b.textContent })), signs = $$('.sign').map(b => b.getBoundingClientRect());
+        const wrong = fits ? [...land, ...names, ...signs].filter(hit).map(r => r.n || 'a sign') : TOP + y > c.top + 6 ? ['the last row stays under it'] : [];
+        return c.width ? [...wrong, ...(c.left < 0 || c.bottom > innerHeight || c.right > innerWidth ? ['outside'] : [])] : [];
+      });
+      const wrong = await look(), n = await page.evaluate(() => real.length); if (file == 'hub') await shot(`purse-${w}`);
+      for (let i = 0; i < n; i += 3) { await page.evaluate(i => { if (!calm) pause(true); show(i, false, false); }, i); await drawn(); wrong.push(...await look()); }
+      ok(`${file} ${w}x${h}: the count covers nothing ${wrong.slice(0, 3)}`, !wrong.length);
+    }
   };
   const overlap = (w, h) => async ({ page, ok, shot, drawn, load }) => {  // nothing on top of anything else: every made-up project, whole map and all close-ups
     const look = () => page.evaluate(() => {
@@ -71,7 +89,8 @@ async (first) => {
       ok(`${file} ${w}x${h}: nothing overlaps; whole map ${all ? 'fits' : 'needs dragging'}, ${fits} of ${n} have a close-up ${wrong.slice(0, 4)}`, !wrong.length);
     }
   };
-  const start = Date.now(), done = await Promise.all([
+  const start = Date.now(), done = [], parts = [
+    part('1440x900', overlap(1440, 900)), part('1280x720', overlap(1280, 720)), part('390x844', overlap(390, 844)),
     part('start and clicks', async ({ page, ok, out, shot, wait, until, load, index, opened, go, seen }) => {
     await load(); await shot('1-start');
     ok('works without live.js, and does not say Live', await page.locator('#live').isHidden());
@@ -190,7 +209,7 @@ async (first) => {
     ok('an older story without reasons: plain names in the panel', await page.locator('.why').count() === 0 && await page.locator('.go').locator('visible=true').count() > 0);
     await page.locator('.go', { hasText: 'Recipe collection' }).locator('visible=true').click(); await wait(700); ok('phone: a button in the panel opens the linked house', (await seen('h2')) === 'Recipe collection');
     await load(420, 800, 'thirty'); const sign = () => page.evaluate(() => $('.sign').getBoundingClientRect().top); let top = await sign(); ok('a high map starts at the top', top > 40 && top < 90);
-    await page.mouse.move(200, 400); await page.mouse.wheel(0, 500); await wait(1500); top = await sign(); ok('the wheel moves the map', top < -300); await page.mouse.wheel(0, -900); await wait(1500);
+    await page.mouse.move(200, 400); await page.mouse.wheel(0, 500); for (let k = 0; k < 30 && !((top = await sign()) < -300); k++) await wait(200); ok('the wheel moves the map', top < -300); await page.mouse.wheel(0, -900); await wait(1500);
     const c0 = await page.evaluate(() => cam[1]); let moved = 0;
     for (const [from, to] of [[700, 300], [300, 700]]) { await page.mouse.move(8, from); await page.mouse.down(); await page.mouse.move(8, to, { steps: 8 }); await page.mouse.up(); await wait(300); moved = Math.max(moved, Math.abs(await page.evaluate(() => cam[1]) - c0)); }
     ok('dragging moves the map and opens nothing', moved > 50 && await page.evaluate(() => open === null && !walk));
@@ -268,8 +287,55 @@ async (first) => {
       await store('for (const k in s) s[k] = 1'); await load(1440, 900, 'hub'); await page.locator(`.house[data-i="${await page.evaluate(() => TOWN)}"]`).click(); await wait(600); await page.getByRole('button', { name: 'Mark all as seen' }).click(); ok('all at once from the village square', !(await flags()).length && !(await page.locator('.fresh').locator('visible=true').count())); await load(1440, 900, 'hub'); ok('and they stay seen', !(await flags()).length);
       await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('refused'); } })); await load(1440, 900, 'hub'); ok('a browser that refuses to remember: no flags, no trouble', !(await flags()).length && await page.evaluate(() => $$('.house').length == F.length));
     }),
-    part('1440x900', overlap(1440, 900)), part('1280x720', overlap(1280, 720)), part('390x844', overlap(390, 844)),
-  ]);
+    part('workers', async ({ page, ok, shot, wait, until, load, now, state, base }) => {  // the agents that work for Claude
+      const label = name => page.evaluate(n => $('em', $$('.house')[F.findIndex(f => f.name == n)]).textContent, name), send = (list, more = {}) => { state.live = { ...base, workers: at_work(list), ...more }; };
+      send([['a1', 'Search'], ['a2', 'Search']]); await load(); await until(() => crew.size == 2);
+      ok('who was at work before the page opened is there at once', await page.evaluate(() => [...crew.values()].every(m => !m.walk && F[m.i].name == 'Search')) && await label('Search') === '2 workers here' && (await page.locator('#live').textContent()) === 'Live, 2 workers');
+      ok('two at one house don\'t stand on each other', await page.evaluate(() => { const [a, b] = [...crew.values()].map(m => around(m.t)); return Math.hypot(a.x - b.x, a.y - b.y) > 9; }));
+      send([['a1', 'Search'], ['a2', 'Search'], ['a3', 'Shopping list']]); await until(() => crew.size == 3 && [...crew.values()][2].walk); await wait(700); await shot('workers-walk');
+      ok('a new one comes from the village square', await page.evaluate(() => { const m = [...crew.values()][2]; return m.i == TOWN && F[m.walkTo].name == 'Shopping list'; }));
+      await until(() => !crew.get('a3').walk && F[crew.get('a3').i].name == 'Shopping list'); ok('and stays at its house', await label('Shopping list') === '1 worker here');
+      ok('its picture is there', await page.evaluate(() => new Promise(done => { const m = crew.get('a3'); m.t = since(2) + .1; setTimeout(() => { const [x, y] = [cur[m.i].x / S, cur[m.i].y / S], d = cx.getImageData(Math.round(x), Math.round(y) + 28, 26, 13).data, coat = P[COATS[m.coat]].slice(1).match(/../g).map(h => parseInt(h, 16)); let n = 0; for (let p = 0; p < d.length; p += 4) if (coat.every((v, k) => d[p + k] == v)) n++; done(n > 9); }, 150); })));
+      ok('its round stays on the ground of the house', await page.evaluate(() => { for (let t = 0; t < ROUND; t += .05) { const p = around(t); if (Math.abs(p.x) > 31 || p.y < 6 || p.y > 41) return false; } return true; }));
+      send([['a1', 'Search', { does: 'build', job: '<b>Fix</b> it' }], ['a2', 'Tests', { lab: true }], ['a3', 'Shopping list']]); await until(() => out[0].does == 'build');
+      ok('one that changes a file: the builder is there too', await page.evaluate(() => busy(F.findIndex(f => f.name == 'Search'))));
+      await page.evaluate(() => show(F.findIndex(f => f.name == 'Search'))); await until(() => !move && fade == 1); await shot('workers-near');
+      ok('the panel says what it was asked, as plain text', (await page.locator('.note').locator('visible=true').textContent()) === 'A worker builds here: <b>Fix</b> it (app/x.py).');
+      ok('in the close-up it is at its house at once', await page.evaluate(() => [...crew.values()].every(m => !m.walk && m.i == m.to)));
+      await page.locator('#shut').click(); await until(() => !move && open === null); await page.evaluate(() => show(TOWN)); await wait(200);
+      ok('the village square lists all of them', (await page.locator('.note').locator('visible=true').textContent()) === '3 workers are out: <b>Fix</b> it (at Search), Find a2 (at Tests), Find a3 (at Shopping list).');
+      await page.locator('#shut').click(); await until(() => !move && open === null);
+      send([['a3', 'Recipe collection']]); await until(() => crew.size == 1 && F[crew.get('a3').i].name == 'Recipe collection' && !crew.get('a3').walk); ok('who is done goes home and is gone', await label('Search') === '' && (await page.locator('#live').textContent()) === 'Live, 1 worker');
+      send([['a3', 'No such house']]); await until(() => crew.get('a3').i == TOWN && !crew.get('a3').walk); ok('without a known place it waits at the village square', await label(await page.evaluate(() => F[TOWN].name)) === '1 worker here');
+      send([['a3', 'Search', { at: Date.now() / 1000 - 700 }]]); await until(() => !crew.size); ok('one that went silent goes home too', (await page.locator('#live').textContent()) === 'Live');
+      await page.locator('#pause').click(); send(Array.from({ length: 12 }, (_, k) => ['b' + k, 'Search'])); await until(() => crew.size == 12 && staying(F.findIndex(f => f.name == 'Search')).length == 12); await shot('workers-many');
+      ok('paused: there at once, twelve at one house', await label('Search') === '12 workers here' && await page.evaluate(() => new Set([...crew.values()].slice(0, 8).map(m => { const p = around(m.t); return p.x + ' ' + p.y; })).size == 8));
+      send([], { now: now('Search') }); await until(() => !crew.size); ok('Claude itself still has its own sentence', await label('Search') === 'Claude is working here');
+      state.live = { ...base, workers: undefined, tokens: undefined }; await wait(1200); ok('news from an older version are fine', await page.evaluate(() => !crew.size && $('#spent').hidden));
+      state.live = { ...base, story: '', workers: at_work(Array.from({ length: 20 }, (_, k) => ['c' + k, ''])) }; await load(1280, 720, 'thirty'); await until(() => crew.size == 20);
+      const speed = await page.evaluate(async () => { const all = real.map((_, i) => i); let k = 0; for (const m of crew.values()) { m.to = all[k++ * 7 % all.length]; m.stay = 20; } const t0 = performance.now(); let most = 0; for (let n = 0; n < 40; n++) { const t = performance.now(); shift(45); most = Math.max(most, performance.now() - t); } return [Math.round(performance.now() - t0), Math.round(most)]; });
+      ok(`twenty that set off together keep the picture moving (longest wait ${speed[1]} ms)`, speed[1] < 120);
+    }),
+    part('tokens', async ({ page, ok, shot, wait, until, load, state, base }) => {  // what Claude used, and what that would cost
+      const cells = () => page.evaluate(() => [...$('#spent span').children].map(c => c.textContent).join('|'));
+      await load(); ok('no count without live.js', await page.locator('#spent').isHidden());
+      state.live = { ...base, tokens: USED }; await until(() => !$('#spent').hidden); await shot('tokens');
+      ok('this session, the whole project, and what was saved', await cells() === 'This session|1.2M tokens|CHF 1.30|Whole project|108M tokens|CHF 62.96|Saved by reuse||CHF 324.23');
+      await page.locator('#spent').click(); await until(() => open == TOWN && !move); const text = await page.locator('.paid').textContent();
+      ok('a click explains it', await page.locator('.paid').isVisible() && ['since 22 December 2026', 'without a subscription', 'prices of 24 December 2026', '1 dollar = CHF 0.86', 'CHF 324.23 more'].every(s => text.includes(s))); await page.locator('#shut').click();
+      state.live = { ...base, tokens: { ...USED, now: [950, .0001, 0], all: [999600, 1234.5, 0], counting: true, more: true } }; await until(() => $('#spent').textContent.includes('950'));
+      ok('small and large numbers, still counting, a price that is too low', await cells() === 'This session|950 tokens|over CHF 0.01|Project (counting)|1.0M tokens|over CHF 1235' && (await page.locator('.paid').textContent()).includes('the real sum is higher'));
+      state.live = { ...base, live: false, tokens: null }; await until(() => $('#spent').hidden); ok('gone when the map is no longer live', await page.evaluate(() => spare == 0 && $('.paid').hidden));
+      state.live = { ...base, tokens: USED }; await load(390, 844); await until(() => !$('#spent').hidden); await page.locator('.house').first().click(); await until(() => open !== null && !move); ok('a phone: not over the open panel', !(await page.locator('#spent').isVisible()));
+    }),
+    part('note', async ({ page, ok, wait, until, load, state, base }) => {  // live news must not wipe out the note about what is new
+      await load(1440, 900, 'hub'); await page.evaluate(() => { const k = 'explain seen ' + location.pathname, s = JSON.parse(localStorage.getItem(k)); s[F[2].name] = 'old'; s[F[3].name] = 'old'; localStorage.setItem(k, JSON.stringify(s)); }); await load(1440, 900, 'hub');
+      await page.evaluate(() => show(TOWN)); await wait(500); state.live = { ...base, story: '', unknown: ['app/new.py'] }; await until(() => told && told.unknown.length);
+      ok('both notes are there', await page.getByRole('button', { name: 'Mark all as seen' }).isVisible() && (await page.locator('.note:not(.fresh)').locator('visible=true').textContent()).includes('app/new.py'));
+    }),
+    part('count 1440x900', purse(1440, 900)), part('count 1280x720', purse(1280, 720)), part('count 1024x700', purse(1024, 700)), part('count 390x844', purse(390, 844)),
+  ];
+  await Promise.all(Array.from({ length: 10 }, async () => { while (parts.length) done.push(await parts.shift()()); }));
   await browser.close();
-  return { seconds: Math.round((Date.now() - start) / 1000), out: done.flatMap(d => d.out), bad: done.flatMap(d => d.bad) };
+  return { seconds: Math.round((Date.now() - start) / 1000), took: done.map(d => d.took).join(', '), out: done.flatMap(d => d.out), bad: done.flatMap(d => d.bad) };
 }

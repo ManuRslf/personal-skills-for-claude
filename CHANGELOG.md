@@ -2,6 +2,7 @@
 
 One line per skill change: `YYYY-MM-DD <skill> vX.Y.Z: what changed`. Newest first.
 
+- 2026-12-24 explain v2.4.0: on a live map, every agent is a small worker that walks to the house whose files it reads or changes; a box counts the tokens of the session and the project, with their price in francs and what reuse saved; both without using tokens; live news no longer wipes out the note about what is new (evals/explain/RESULTS.md)
 - 2026-12-24 explain v2.3.0: "Follow one use" walks through a common use of the project, stop by stop; nine new buildings and a stricter rule for choosing one; a red flag on houses that are new or changed since the reader last looked; older maps get the walk and better houses with the next `/explain` (evals/explain/RESULTS.md)
 - 2026-12-24 explain v2.2.0: each link says why it is there ("gives the books to choose from"), in the close-up and in the panel; pointing makes only the four main links stand out; gold stars for the top three only; older maps get their reasons with the next `/explain` (evals/explain/RESULTS.md)
 - 2026-12-24 explain v2.1.0: the map is a village: houses on named squares, no roads; pointing at a house lights up what it needs and helps, a click opens a close-up; a builder instead of the chef; older maps keep working (evals/explain/RESULTS.md)

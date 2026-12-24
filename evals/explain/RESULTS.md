@@ -1,4 +1,53 @@
-# explain v2.3.0: test results
+# explain v2.4.0: test results
+
+Date: 2026-12-24. Claude Code 2.1.357, headless, default model (Opus 5.6) at the user's effort setting,
+`--permission-mode auto`, the skill loaded with `--plugin-dir`, in a fresh copy of the project.
+
+Why this version: when Claude sends out agents, the live map did not show them. And the owner wanted to see
+what the work costs, without paying tokens for it.
+
+Programs: `run_tests.py` (326 tests), `made_up.py`, `browser_check.js` (193 checks in a real, hidden browser). All pass.
+
+## One real session
+
+The toy project with a live map; Claude was asked to start four agents at once: three that read, one that changes the
+search and adds a test. A recorder kept every state of the map.
+
+| | result |
+|---|---|
+| workers on the map | 4 of 4, each with the words Claude used for its job after at most 4 s |
+| where they went | to the houses whose files they opened, such as "Keeping recipes" for `recipes/store.py`; the fourth went to the tests, then to the search, and "built" there |
+| when an agent was done | its worker was taken off the map |
+| text the new hooks gave to Claude | none, so no tokens |
+| tokens, counted from the finished log | 699,918 and $1.0775; Claude Code reports the same for this model, to the last token |
+
+- **At the end of a one-shot run (`claude -p`) the map can lack the last answer:** it stood at 648k, because Claude Code
+  stops background hooks when it exits. The next count catches up.
+- **Counting is quick:** the first count of a 92 MB log took 0.1 s, the next ones 1 ms. When Claude itself reads a file, the
+  hook ends after 9 ms, in the background.
+- **Left out of the count:** what Claude Code asks a small model on the side and doesn't log (1,519 tokens, $0.0002 here).
+
+## What the box can and can't say
+
+- The price is the public API price of each model, with the exchange rate of the day in `prices.json`. It isn't what someone with
+  a subscription pays. Prices and rate change only with a new version of the skill, or by hand.
+- "Saved by reuse" is exact arithmetic: the same tokens at the full price, minus what they cost with the cache.
+- It doesn't say how many tokens a skill or a way of working saved. That would compare with work that never happened.
+- Logs that Claude Code deleted before the first count are missing. The box says since when it counts.
+
+## Found on the way
+
+- Live news could wipe out the note "New since you last looked" in an open panel (since 2.3). Fixed, with a check that failed first.
+- A live map drawn by an older version now gets the new look at the start of the next session.
+- With 24 browser pages at once, three older checks of moving things failed now and then: the computer was too busy. Now ten run
+  at a time, in the same total time. After that, three full runs in a row had no failure.
+
+## Not measured
+
+- A session in a window over several hours, more than four real agents (twenty in the browser check), agent teams.
+- Browsers other than Chrome. Systems other than Linux. One run. No fresh reviewer read this version.
+
+# explain v2.3.0: test results (older)
 
 Date: 2026-12-24. Claude Code headless, default model (Opus 5.6) at the user's effort setting,
 `--permission-mode auto`, the skill loaded with `--plugin-dir`, each run in a fresh copy of the project.

@@ -8,14 +8,14 @@ A skill is a Markdown file that gives Claude Code extra instructions. Claude loa
 
 | Skill | What it does | Author |
 |---|---|---|
-| [explain](skills/explain/SKILL.md) | Draws your project as a small game map that follows the work while Claude builds: what each feature does, where it lives, how it all connects | Me |
+| [explain](skills/explain/SKILL.md) | A friendly, interactive map that helps developers keep track of their features: what each one does, how they are linked, and what Claude is building right now | Me |
 | [token-efficiency](skills/token-efficiency/SKILL.md) | Saves time and tokens on multi-file changes, without skipping checks | Me |
 | [vercel-react-best-practices](skills/vercel-react-best-practices/SKILL.md) | 70 performance rules for React and Next.js | [Vercel](https://github.com/vercel-labs/agent-skills), unmodified |
 | [web-design-guidelines](skills/web-design-guidelines/SKILL.md) | Reviews UI code for design and accessibility | [Vercel](https://github.com/vercel-labs/agent-skills), unmodified |
 
 ## explain
 
-For anyone who builds with Claude and doesn't want the result to be a black box. It draws your project as a small village in the browser, like a 2D game:
+A friendly, interactive map that helps developers keep track of their features. It draws your project as a small village in the browser, like a 2D game, so that what Claude builds is never a black box:
 
 ![A small recipe program drawn as a village: houses on named squares, and a builder at work on one of them. The mouse points at that house, and the houses linked to it are ringed in blue and pink](evals/explain/map.png)
 
@@ -33,6 +33,13 @@ When you start building in a project, Claude asks once: *"Should I make it live 
 
 - **Yes:** the map opens and follows the work. Agreed features appear in gray, the character walks to the feature Claude works on, and its story is written when it is finished.
 - **No:** Claude doesn't ask again in that project. Type `/explain` whenever you want a map.
+
+On a live map you also see, without using any tokens:
+
+![The same village while five agents work: small workers with magnifying glasses look around the houses, two builders are busy, and a box shows the tokens of this session and of the whole project with their price in francs](evals/explain/live.png)
+
+- **Agents as small workers:** when Claude sends out agents, each one walks from the village square to the house whose files it reads, and looks around there with a magnifying glass. If it changes files, it carries a hammer. When it is done, it goes home. Open the house to read what it was asked to do.
+- **What it costs:** a small box counts the tokens of this session and of the whole project, and what they would cost in Swiss francs without a subscription. It also shows how much was saved because Claude reads its earlier text again at a low price. The numbers come from the logs that Claude Code keeps on your computer. Prices and exchange rate are in [prices.json](skills/explain/assets/prices.json), where you can also set another currency.
 
 | Type | What happens |
 |---|---|
