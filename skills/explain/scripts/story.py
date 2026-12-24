@@ -12,7 +12,9 @@ LABELS = {
     "cooking": [*STORY, "Still to come", "Linked to"],
     "planned": [*STATUS, "What is planned", "Linked to"],
 }
-KNOWN = {label for labels in LABELS.values() for label in labels}
+# "Group" may be left out; when it is there, it comes right after "Looks like"
+GROUPED = {status: [*labels[:2], "Group", *labels[2:]] for status, labels in LABELS.items()}
+KNOWN = {label for labels in GROUPED.values() for label in labels}
 PLACES = ["library", "training", "school", "studio", "tower", "camp", "lighthouse", "storehouse", "courthouse",
           "launchpad", "stage", "bank", "postoffice", "gate", "factory", "house"]
 TEST_LINE = re.compile(r"- \*\*[^*]*\btests?\b", re.I)
@@ -81,22 +83,27 @@ def _trim(lines):
     return lines
 
 
-def parse_feature(name, lines):
-    labels, parts, current = [], {}, None
-    for line in lines:
+def _labels(lines):
+    """[(line number, label, rest of the line)]. "Group" counts only next to the first labels; elsewhere it is the owner's own line."""
+    found = []
+    for number, line in enumerate(lines):
         label = re.match(r"\s*\*\*(.+?):\*\*\s*(.*)", line)  # a formatter may have moved it to the right
-        if label and label[1] in KNOWN:
-            current = label[1]
-            labels.append(current)
-            parts[current] = [label[2]] if label[2] else []
-        elif current:
-            parts[current].append(line)
-    parts = {label: _trim(text) for label, text in parts.items()}
-    first = {label: (parts.get(label) or [""])[0].strip() for label in ("Status", "Looks like", "Linked to")}
+        if label and label[1] in KNOWN and (label[1] != "Group" or found and found[-1][1] in (*STATUS, "Group")):
+            found.append((number, label[1], label[2]))
+    return found
+
+
+def parse_feature(name, lines):
+    found, parts = _labels(lines), {}
+    labels = [label for _, label, _ in found]
+    for (number, label, rest), end in zip(found, [n for n, _, _ in found[1:]] + [len(lines)]):
+        parts[label] = _trim([rest] * bool(rest) + lines[number + 1:end])
+    first = {label: (parts.get(label) or [""])[0].strip() for label in ("Status", "Looks like", "Group", "Linked to")}
     links = parse_links(first["Linked to"]) if "Linked to" in parts else ([], [])
     paths = [path for line in parts.get("Where it lives", []) if line.lstrip().startswith("- ")
              for path in re.findall(r"`([^`]+)`", re.split(r":\s", line, maxsplit=1)[0])]
-    return {"name": name, "status": first["Status"], "looks": first["Looks like"], "labels": labels, "parts": parts,
+    return {"name": name, "status": first["Status"], "looks": first["Looks like"], "group": first["Group"],
+            "labels": labels, "parts": parts,
             "paths": paths, "needs": links[0] if links else [], "used_by": links[1] if links else [],
             "links_ok": links is not None}
 
@@ -125,6 +132,37 @@ def edges(story):
     return sorted(known, key=lambda e: (names.index(e[0]), names.index(e[1])))
 
 
+def _same(group):
+    return " ".join(group.split()).casefold()
+
+
+def written_groups(features):
+    """{key: group name as first written} for the groups that the story names."""
+    found = {}
+    for feature in features:
+        if feature["group"]:
+            found.setdefault(_same(feature["group"]), feature["group"])
+    return found
+
+
+def groups(story):
+    """[(group, [feature names])], every feature once: written groups first, then the others by how much they are needed."""
+    features = story["features"]
+    names, members = written_groups(features), {}
+    needed = [b for _, b in edges(story)]
+    fallback = ["Needed by many", "Needed by a few", "Needed by nothing else"]
+    for key in [*names, *map(_same, fallback)]:
+        members.setdefault(key, [])
+    for feature in features:
+        key = _same(feature["group"])
+        if not key:
+            count = needed.count(feature["name"])
+            key = _same(fallback[0 if count >= 3 and count * 3 >= len(features) else 1 if count else 2])
+        members[key].append(feature["name"])
+    names = {**{_same(name): name for name in fallback}, **names}
+    return [(names[key], inside) for key, inside in members.items() if inside]
+
+
 def show(text, names):
     """The text of these features; without names, one line per feature and the other sections."""
     lines = _split(text)[0].splitlines()
@@ -135,7 +173,8 @@ def show(text, names):
     for title, level, start, end in _spans(lines):
         if level == 3:
             feature = parse_feature(title, lines[start + 1:end])
-            out.append(f"{title} ({feature['status']}, {feature['looks']}): {(feature['parts'].get('Linked to') or ['?'])[0]}")
+            about = ", ".join([feature["status"], feature["looks"], *filter(None, [feature["group"]])])
+            out.append(f"{title} ({about}): {(feature['parts'].get('Linked to') or ['?'])[0]}")
         else:
             out += ["", f"## {title}"] + ([] if title == "Features" else _trim(lines[start + 1:end]))
     return "\n".join(out).strip()
@@ -161,7 +200,10 @@ def feature_problems(feature, project, names):
     name, status = feature["name"], feature["status"]
     if status not in LABELS:
         return [f"{name}: unknown status: {status}"]
-    problems = _order_problems(feature["labels"], LABELS[status], f"{name}: label")
+    wanted = (GROUPED if "Group" in feature["labels"] else LABELS)[status]
+    problems = _order_problems(feature["labels"], wanted, f"{name}: label")
+    if "Group" in feature["labels"] and not feature["group"]:
+        problems.append(f"{name}: Group is empty")
     if "Looks like" in feature["labels"] and feature["looks"] not in PLACES:
         problems.append(f"{name}: unknown place: {feature['looks']}")
     if status != "planned":
@@ -193,9 +235,10 @@ def problems(text, project):
 
 def free_lines(text):
     """The lines a person could have added: no headings, no labels, not the last line and what follows it."""
-    lines = [line.strip() for line in _split(text)[0].splitlines()]
-    label = re.compile(r"\*\*(" + "|".join(sorted(KNOWN)) + r"):\*\*")
-    return [line for line in lines if line and not line.startswith(("#", "```")) and line != "---" and not label.match(line)]
+    lines = _split(text)[0].splitlines()
+    labels = {number for number, _, _ in _labels(lines)}
+    free = [line.strip() for number, line in enumerate(lines) if number not in labels]
+    return [line for line in free if line and not line.startswith(("#", "```")) and line != "---"]
 
 
 # ---------- changing
@@ -215,17 +258,29 @@ def _feature_spans(lines):
     return {title: (start, end) for title, level, start, end in _spans(lines) if level == 3}
 
 
-def _set_label(lines, name, label, value, after):
-    """Change the one-line label of a feature, or add it after another label."""
+def _set_label(lines, name, label, value, *after):
+    """Change the one-line label of a feature, or add it after the first of these other labels that it has."""
     start, end = _feature_spans(lines)[name]
-    for number in range(start, end):
-        if lines[number].lstrip().startswith(f"**{label}:**"):
+    for number, found, rest in _labels(lines[start:end]):
+        if found == label:
+            number += start
             lines[number] = f"**{label}:** {value}"
+            old = next((n for n in range(number + 1, end) if lines[n].strip()), end)
+            if not rest and old < end and old - start not in [n for n, _, _ in _labels(lines[start:end])]:
+                del lines[old]  # the old value was on a later line
             return
-    for number in range(start, end):
-        if lines[number].lstrip().startswith(f"**{after}:**"):
-            lines.insert(number + 1, f"**{label}:** {value}")
-            return
+    _add_label(lines, start, end, f"**{label}:** {value}", after)
+
+
+def _add_label(lines, start, end, line, after):
+    for other in after:
+        for number, label, rest in _labels(lines[start:end]):
+            if label == other:
+                number += start + 1
+                while not rest and number < end:  # its value is on a later line
+                    rest, number = lines[number].strip(), number + 1
+                lines.insert(number, line)
+                return
 
 
 def _agree(lines, me, needs, used_by):
@@ -257,6 +312,9 @@ def set_feature(text, section):
     spans = _feature_spans(lines)
     if feature["name"] in spans:
         start, end = spans[feature["name"]]
+        group = parse_feature(feature["name"], lines[start + 1:end])["group"]
+        if group and "Group" not in feature["labels"]:  # a changed text keeps the group it had
+            _add_label(new, 0, len(new), f"**Group:** {group}", ("Looks like", "Status"))
     else:
         whole = [(s, e) for title, level, s, e in _spans(lines) if (title, level) == ("Features", 2)]
         if not whole:
@@ -312,13 +370,15 @@ def remove_feature(text, name):
     return _join(lines, tail)
 
 
-def add_planned(text, name, looks, sentence, needs):
+def add_planned(text, name, looks, sentence, needs, group=""):
     name = check_name(name)
     if name in [f["name"] for f in parse(text)["features"]]:
         return text
     if looks not in PLACES:
         raise ValueError(f"unknown place: {looks}. Choose from: {', '.join(PLACES)}")
+    group = " ".join(group.split())
     return set_feature(text, f"### {name}\n**Status:** planned\n**Looks like:** {looks}\n"
+                             + (f"**Group:** {group}\n" if group else "") +
                              f"**What is planned:** {' '.join(sentence.split())}\n**Linked to:** {_links(needs, [])}")
 
 
@@ -331,6 +391,19 @@ def set_looks(text, places):
         if name not in _feature_spans(lines):
             raise ValueError(f"no such feature: {name}. There are: {', '.join(_feature_spans(lines)) or 'none'}")
         _set_label(lines, name, "Looks like", looks, "Status")
+    return _join(lines, tail)
+
+
+def set_groups(text, wanted):
+    """{feature name: group}; all of them, or a ValueError and none."""
+    body, tail, _, _ = _split(text)
+    lines = body.splitlines()
+    for name, group in wanted.items():
+        if not group.strip():
+            raise ValueError(f"a group needs a name: {name}")
+        if name not in _feature_spans(lines):
+            raise ValueError(f"no such feature: {name}. There are: {', '.join(_feature_spans(lines)) or 'none'}")
+        _set_label(lines, name, "Group", " ".join(group.split()), "Looks like", "Status")
     return _join(lines, tail)
 
 

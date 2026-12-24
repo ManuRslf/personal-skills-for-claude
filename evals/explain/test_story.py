@@ -73,6 +73,18 @@ def section(text, name):
     return re.search(rf"^### {re.escape(name)}\n.*?(?=^### |^## )", text, re.S | re.M)[0]
 
 
+GROUPED = GOOD.replace("**Looks like:** library\n", "**Looks like:** library\n**Group:** Find things\n")
+GROUPED = GROUPED.replace("**Looks like:** storehouse\n", "**Looks like:** storehouse\n**Group:** Buy things\n")
+GROUPED = GROUPED.replace("**Looks like:** bank\n", "**Looks like:** bank\n**Group:** Buy things\n")
+
+
+def made(*features):
+    """A parsed story of (name, group, needs) without files."""
+    return story.parse("## Features\n" + "".join(
+        f"### {name}\n**Status:** built\n**Group:** {group}\n**Linked to:** {'needs ' + needs if needs else 'nothing'}\n" if group else
+        f"### {name}\n**Linked to:** {'needs ' + needs if needs else 'nothing'}\n" for name, group, needs in features))
+
+
 class StoryTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -216,6 +228,104 @@ class StoryTest(unittest.TestCase):
     def test_from_v1_drops_the_map_and_keeps_all_other_text(self):
         note = "\nMy note about the ## Map.\n"
         self.assertEqual(story.from_v1(V1 + note), re.sub(r"\*\*Looks like:.*\n", "", GOOD) + note)
+
+    def test_a_group_line_is_optional(self):
+        self.assertEqual(self.problems(GROUPED), [])
+        self.assertEqual([f["group"] for f in story.parse(GROUPED)["features"]], ["Find things", "Buy things", "Buy things"])
+        self.assertEqual([f["group"] for f in story.parse(GOOD)["features"]], ["", "", ""])
+        self.assertNotIn("**Group:** Find things", story.free_lines(GROUPED))
+        self.assertEqual(story.free_lines(GROUPED), story.free_lines(GOOD))
+
+    def test_a_group_line_in_the_wrong_place_or_empty_is_a_problem(self):
+        late = GOOD.replace("**What is planned:**", "**Group:** Buy things\n**What is planned:**")
+        self.assertEqual(self.problems(late), [])  # right after "Looks like"
+        early = GOOD.replace("**Looks like:** bank", "**Group:** Buy things\n**Looks like:** bank")
+        self.assertEqual(self.problems(early), ["Gift cards: label out of order: Looks like"])
+        twice = GROUPED.replace("**Group:** Find things\n", "**Group:** Find things\n**Group:** Find things\n")
+        self.assertTrue(all(p.startswith("Search: label") for p in self.problems(twice)) and self.problems(twice))
+        self.assertEqual(self.problems(GROUPED.replace("**Group:** Find things", "**Group:**")), ["Search: Group is empty"])
+
+    def test_a_group_line_of_the_owner_elsewhere_is_just_text(self):
+        mine = "**Group:** only for the school group"
+        old = GOOD.replace("a box to look for things.", f"a box to look for things.\n{mine}")  # a map of 2.0
+        self.assertEqual(self.problems(old), [])
+        self.assertEqual(story.parse(old)["features"][0]["group"], "")
+        self.assertIn(mine, story.free_lines(old))
+        self.assertIn(mine, story.parse(old)["features"][0]["parts"]["What you see"])
+        new = story.set_groups(old, {"Search": "Find things"})
+        self.assertEqual(new, old.replace("**Looks like:** library\n", "**Looks like:** library\n**Group:** Find things\n"))
+        self.assertEqual(self.problems(new), [])
+
+    def test_a_second_group_line_at_the_end_does_not_win(self):
+        last = "**Linked to:** used by Basket\n"
+        two = GROUPED.replace(last, last + "**Group:** Second\n")
+        self.assertEqual(story.parse(two)["features"][0]["group"], "Find things")
+        self.assertEqual(story.parse(story.set_groups(two, {"Search": "New"}))["features"][0]["group"], "New")
+
+    def test_a_value_on_the_next_line_keeps_its_label(self):
+        apart = GOOD.replace("**Looks like:** library", "**Looks like:**\nlibrary")
+        self.assertEqual(self.problems(apart), [])
+        new = story.set_groups(apart, {"Search": "Find things"})
+        self.assertEqual(self.problems(new), [])
+        self.assertEqual([story.parse(new)["features"][0][k] for k in ("looks", "group")], ["library", "Find things"])
+
+    def test_a_changed_value_on_the_next_line_leaves_nothing_behind(self):
+        apart = GROUPED.replace("**Group:** Find things", "**Group:**\nFind things").replace("**Linked to:** used by Basket", "**Linked to:**\nused by Basket")
+        self.assertEqual(self.problems(apart), [])
+        self.assertEqual(story.set_groups(apart, {"Search": "Look"}).count("Find things"), 0)
+        self.assertNotIn("used by Basket", section(story.remove_feature(apart, "Basket"), "Search"))
+
+    def test_groups_keep_the_order_of_the_story_and_ignore_capitals_and_spaces(self):
+        parsed = made(("A", "Find the way", ""), ("B", "Ask", ""), ("C", "find  the Way", ""))
+        self.assertEqual(story.groups(parsed), [("Find the way", ["A", "C"]), ("Ask", ["B"])])
+        self.assertEqual(story.groups(made()), [])
+
+    def test_features_without_a_group_are_grouped_by_their_links(self):
+        parsed = made(("Core", "", ""), ("Few", "", "Core"), ("A", "", "Core, Few"), ("B", "", "Core"), ("C", "Mine", ""))
+        self.assertEqual(story.groups(parsed), [("Mine", ["C"]), ("Needed by many", ["Core"]),
+                                                ("Needed by a few", ["Few"]), ("Needed by nothing else", ["A", "B"])])
+
+    def test_needed_by_many_means_three_and_a_third(self):
+        two = made(("Core", "", ""), ("A", "", "Core"), ("B", "", "Core"))  # two thirds, but only 2
+        self.assertEqual(story.groups(two)[0], ("Needed by a few", ["Core"]))
+        rest = [(f"F{i}", "", "") for i in range(6)]
+        users = [("A", "", "Core"), ("B", "", "Core"), ("C", "", "Core")]
+        self.assertEqual(story.groups(made(("Core", "", ""), *users, *rest[:5]))[0][0], "Needed by many")  # 3 of 9
+        self.assertEqual(story.groups(made(("Core", "", ""), *users, *rest))[0][0], "Needed by a few")  # 3 of 10
+
+    def test_a_changed_feature_keeps_its_group(self):
+        out = story.set_feature(GROUPED, section(GOOD, "Basket"))
+        self.assertEqual(out, GROUPED)
+        out = story.set_feature(GROUPED, section(GROUPED, "Basket").replace("Buy things", "Pay"))
+        self.assertEqual(story.parse(out)["features"][1]["group"], "Pay")
+        self.assertEqual(self.problems(out), [])
+
+    def test_add_planned_with_a_group(self):
+        out = story.add_planned(GOOD, "Dark mode", "lighthouse", "dark.", [], "Feel  at home")
+        added = story.parse(out)["features"][-1]
+        self.assertEqual(added["labels"], ["Status", "Looks like", "Group", "What is planned", "Linked to"])
+        self.assertEqual(added["group"], "Feel at home")
+        self.assertEqual(self.problems(out), [])
+
+    def test_set_groups_changes_and_adds(self):
+        out = story.set_groups(GOOD, {"Search": "Find things", "Basket": "Buy things", "Gift cards": "Buy things"})
+        self.assertEqual(out, GROUPED)
+        self.assertEqual(story.parse(story.set_groups(out, {"Search": "Look"}))["features"][0]["group"], "Look")
+        with self.assertRaisesRegex(ValueError, "Search, Basket, Gift cards"):
+            story.set_groups(GOOD, {"Castle": "Look"})
+        with self.assertRaises(ValueError):
+            story.set_groups(GOOD, {"Search": " "})
+
+    def test_set_groups_before_there_are_places(self):
+        bare = re.sub(r"\*\*Looks like:.*\n", "", GOOD)
+        out = story.set_groups(bare, {"Search": "Find things", "Basket": "Buy things", "Gift cards": "Buy things"})
+        out = story.set_looks(out, {"Search": "library", "Basket": "storehouse", "Gift cards": "bank"})
+        self.assertEqual(out, GROUPED)
+
+    def test_the_overview_names_the_groups(self):
+        out = story.show(GROUPED, [])
+        self.assertIn("Search (built, library, Find things): used by Basket", out)
+        self.assertIn("Search (built, library): used by Basket", story.show(GOOD, []))
 
     def test_skeleton_has_no_problems(self):
         text = story.sign(story.skeleton("shop", "A small shop."), None)

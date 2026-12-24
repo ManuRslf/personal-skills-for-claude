@@ -6,11 +6,9 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 
-import layout
 import story as stories
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-TOWN, LAB = "\0town", "\0laboratory"  # no feature can have these names
 
 
 def stamp(text):
@@ -127,7 +125,6 @@ def render(text, project):
     names = [f["name"] for f in features]
     rest = _bullets(sections.get("Everything else", []))
     tests = [line for line in rest if stories.TEST_LINE.match(line)]
-    made = layout.place(names, links, [LAB] if tests else [], TOWN)
     title = story["project"] or project.name
 
     feats = [{"name": f["name"], "st": f["status"] if f["status"] in stories.LABELS else "built",
@@ -135,16 +132,14 @@ def render(text, project):
     if tests:
         feats.append({"name": "Tests", "st": "built", "look": "laboratory", "place": True})
     feats.append({"name": title, "st": "built", "look": "town", "place": True})
-    for feat, key in zip(feats, names + [LAB] * bool(tests) + [TOWN]):
-        feat["x"], feat["y"], feat["w"] = made["spots"][key]
 
     panels = []
     for i, feature in enumerate(features):
         needs = [names.index(b) for a, b in links if a == feature["name"]]
         helps = [names.index(a) for a, b in links if b == feature["name"]]
         panels.append(_article(i, feature["name"], _tabs(feature, project),
-                               f"<dl><dt>It needs</dt><dd>{_buttons(needs, feats)}</dd>"
-                               f"<dt>It helps</dt><dd>{_buttons(helps, feats)}</dd></dl>"))
+                               f'<dl><dt class="needs">It needs</dt><dd>{_buttons(needs, feats)}</dd>'
+                               f'<dt class="helps">It helps</dt><dd>{_buttons(helps, feats)}</dd></dl>'))
     if tests:
         panels.append(_article(len(panels), "Tests", [("", "<p>This place checks that the other places work.</p>"
                                                        + _blocks(tests, project))]))
@@ -161,9 +156,10 @@ def render(text, project):
             about += f"<details><summary>{html.escape(name)}</summary>{_blocks(lines, project)}</details>"
     panels.append(_article(len(panels), f"About {title}", [("", about)]))
 
-    data = {"stamp": stamp(text), "w": made["w"], "h": made["h"], "feats": feats,
-            "edges": [{**p, "a": names.index(p["a"]), "b": names.index(p["b"])} for p in made["paths"]]}
+    data = {"stamp": stamp(text), "feats": feats,
+            "groups": [{"name": name, "of": [names.index(n) for n in members]} for name, members in stories.groups(story)],
+            "edges": [{"a": names.index(a), "b": names.index(b)} for a, b in links]}
     fill = {"TITLE": html.escape(title), "PANELS": "".join(panels),
             "DATA": json.dumps(data).replace("<", "\\u003c"),
-            **{name.upper(): (ASSETS / f"{name}.js").read_text(encoding="utf-8") for name in ("sprites", "places", "world")}}
+            **{name.upper(): (ASSETS / f"{name}.js").read_text(encoding="utf-8") for name in ("sprites", "places", "scene", "world")}}
     return re.sub(r"\{\{([A-Z]+)\}\}", lambda m: fill[m[1]], (ASSETS / "page.html").read_text(encoding="utf-8"))

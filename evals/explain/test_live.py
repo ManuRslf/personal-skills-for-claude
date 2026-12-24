@@ -14,7 +14,7 @@ SKILL = Path(__file__).resolve().parents[2] / "skills/explain"
 LIVE, HOOK = SKILL / "scripts/live.py", SKILL / "scripts/hook.py"
 sys.path.insert(0, str(SKILL / "scripts"))
 import story  # noqa: E402
-from test_story import GOOD, V1, section  # noqa: E402
+from test_story import GOOD, GROUPED, V1, section  # noqa: E402
 
 QUESTION = "Should I make it live on map {}?"
 FILES = {"app/search.py": "", "app/basket.py": "", "tests/test_search.py": "", "README.md": "", ".env": "KEY=1", ".gitignore": ".env\nbuild/\n"}
@@ -307,7 +307,7 @@ class LiveTest(unittest.TestCase):
         self.assertFalse((self.project / "app/.explain").exists())
 
     # ---------- Claude's commands
-    def test_add_makes_planned_islands(self):
+    def test_add_makes_planned_houses(self):
         self.with_story()
         self.assertEqual(self.live("add", "Offers", "stage", "show what is cheap today.", "Search, Basket"), "")
         added = story.parse(self.story())["features"][-1]
@@ -316,6 +316,73 @@ class LiveTest(unittest.TestCase):
         self.assertIn("castle", self.live("add", "X", "castle", "x", code=1))
         self.assertIn("Nowhere", self.live("add", "X", "house", "x", "Nowhere", code=1))
         self.assertNotIn("### X", self.story())
+
+    def test_add_takes_a_group_as_fifth_word(self):
+        self.with_story()
+        self.assertEqual(self.live("add", "Offers", "stage", "x", "nothing", "Find things"), "")
+        added = story.parse(self.story())["features"][-1]
+        self.assertEqual((added["group"], added["needs"]), ("Find things", []))
+
+    def test_groups_puts_features_into_groups(self):
+        self.with_story()
+        page = self.project / f".explain/map_{self.name}.html"
+        page.unlink()
+        self.assertEqual(self.live("groups", "Find things: Search", "Buy things:Basket, Gift cards"), "")
+        self.assertEqual(self.story(), GROUPED)
+        self.assertTrue(page.exists())
+        self.assertEqual(self.said()["problem"], "")
+
+    def test_one_wrong_word_in_groups_changes_nothing(self):
+        self.with_story()
+        self.assertIn("Castle", self.live("groups", "Find things: Search", "Buy things: Castle", code=1))
+        for words in (["Find things Search"], [], ["Find things: "]):
+            self.assertIn("<Group>: <Name>", self.live("groups", *words, code=1), words)
+        self.assertIn("needs a name", self.live("groups", ": Search", code=1))
+        self.assertEqual(self.story(), GOOD)
+
+    def test_groups_keeps_the_owners_lines_and_the_marks_of_changed_files(self):
+        self.with_story()
+        self.by_hand("- None found.", "- None found.\nMy note: ask Sam.")
+        self.edit("app/search.py")
+        self.live("groups", "Find things: Search", "Buy things: Basket, Gift cards")
+        self.assertIn("My note: ask Sam.", self.story())
+        self.assertEqual(self.said()["changed"], {"Search": ["app/search.py"]})
+        self.assertIn("My note: ask Sam.", self.live("write", text=section(GOOD, "Basket"), code=1))
+
+    def test_an_older_map_with_a_group_line_of_the_owner(self):
+        self.with_story()
+        mine = "**Group:** only for the school group"
+        self.by_hand("a box to look for things.", f"a box to look for things.\n{mine}")
+        self.live("done")
+        self.assertIn("Features without a group: Search, Basket, Gift cards", self.live("begin"))
+        self.live("groups", "Find things: Search", "Buy things: Basket, Gift cards")
+        self.assertIn(mine, self.story())
+        self.live("done")
+        self.assertEqual(self.said()["problem"], "")
+        self.assertIn(mine, self.live("write", text=section(GOOD, "Search"), code=1))
+
+    def test_begin_asks_for_missing_groups(self):
+        self.with_story()
+        self.live("done")
+        out = self.live("begin")
+        for part in ("Nothing changed", f'{LIVE} groups "<Group>: <Name>, <Name>"', "Two to six", "owner does or gets",
+                     "Features without a group: Search, Basket, Gift cards"):
+            self.assertIn(part, out)
+        self.assertNotIn("Groups there are", out)
+        self.assertNotIn("looks", out)
+        self.live("groups", "Find things: Search")
+        out = self.live("begin")
+        self.assertIn("Features without a group: Basket, Gift cards\n", out)
+        self.assertIn("Groups there are (use one if it fits): Find things", out)
+        self.live("groups", "Buy things: Basket, Gift cards")
+        self.assertNotIn(" groups ", self.live("begin"))
+
+    def test_begin_asks_for_places_and_groups_together(self):
+        self.files({**FILES, f"context_for_user_{self.name}.md": V1})
+        out = self.live("begin")
+        for part in (" looks ", " groups ", "&&", "Gift cards"):
+            self.assertIn(part, out)
+        self.assertLess(out.index(" looks "), out.index(" groups "))
 
     def test_add_takes_the_word_nothing(self):
         self.with_story()
@@ -813,7 +880,7 @@ class SpaceAndAccentTest(LiveTest):
     test_a_file_with_the_old_name_by_someone_else_is_not_used = None
     test_changed_after_an_old_explanation = None
     test_broken_story_keeps_last_map_and_reports_problem = None
-    test_add_makes_planned_islands = None
+    test_add_makes_planned_houses = None
     test_twenty_writers_at_once_lose_nothing = None
 
 

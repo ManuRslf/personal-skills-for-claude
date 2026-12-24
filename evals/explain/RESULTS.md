@@ -1,4 +1,68 @@
-# explain v2.0.0: test results
+# explain v2.1.0: test results
+
+Date: 2026-12-24. Claude Code headless, default model (Opus 5.6) at the user's effort setting,
+`--permission-mode auto`, the skill loaded with `--plugin-dir`, each run in a fresh copy of the project.
+
+Why this version: on a real project with 14 features and 45 links, the roads between the islands of 2.0
+crossed so much that the map could not be read. The owner compared three clickable designs and chose groups,
+lights and a close-up, without roads. Later the owner asked for a village with houses instead
+of islands, and a builder instead of the chef.
+
+Programs: `run_tests.py` (245 tests; `test_scene.py` needs Node), `made_up.py` (draws seven made-up
+projects, from no feature to 30 features with 70 links), `browser_check.js` (110 checks in a real, hidden
+browser), `check.py` (format, files, statuses, links).
+
+## Runs
+
+"Total tokens" counts the whole session, as below. All runs pass `check.py`. The first three were made
+before the islands became houses; what Claude reads and writes stayed the same. The last run is the released version.
+
+| run | total tokens | written | price | time (s) | groups Claude chose |
+|---|---:|---:|---:|---:|---|
+| new project from an agreed plan, live | 309,532 | 8,462 | $0.49 | 69 | "Keep up your habits", "See how you are doing" |
+| `/explain`, first map of the toy project | 135,460 | 5,028 | $0.31 | 41 | "Keep and find your recipes", "Shop and share" |
+| `/explain` on a 2.0 map without groups, nothing else changed | 88,606 | 777 | $0.19 | 8 | "Build your recipe collection", "Cook and share" |
+| `/explain`, first map of the toy project, released version | 135,654 | 4,722 | $0.30 | 38 | "Keep your recipes", "Cook from your recipes", "Share with others" |
+
+## What the numbers support
+
+- **Groups cost next to nothing on a first map:** 135k and 136k tokens, 41 and 38 s, against 132k and 36 s with 2.0.
+- **An older map gets its group names once, with one command:** 8 s. Until then the page makes groups
+  from the links: `live.py draw` alone gives an old map the new look, without Claude.
+- **A new project from a plan is inside the range of 2.0** (215k and 345k there).
+- **Nothing overlaps:** in the made-up projects and the toy project, at 1440x900, 1280x720 and 390x844, on
+  the whole map and in every close-up: no name, house, sign or tree covers another. At both desktop sizes
+  every feature has a close-up that fits. With 30 features, the whole map has to be dragged.
+- **Drawing is fast:** opening or closing a house takes under 80 ms with 30 features on a 2560x1440 screen,
+  and each picture after that about 1 ms.
+
+## What the tests and the reviews changed
+
+A helper in the role of the owner tried the first version, and two fresh reviewers (one before the
+village, one after) read everything and tried it out. What could be tested became a test that failed first.
+
+- The names say what a link means ("is needed", "is helped"), and the features that many others need carry a star.
+- Where a close-up doesn't fit (a phone, a narrow window), the lit map and two lists in the panel take its place.
+- The light stays on between two houses, goes out over the grass, and no longer flickers under the bar at the top.
+- The sentence about the links stands inside the top bar, so nothing moves or wraps in a window of 780 pixels or more.
+- Long names get smaller letters instead of being cut off; very long ones end in dots after three lines.
+- The house that has the keyboard focus has a yellow frame, also when it is blue or pink.
+- A new story leaves the map where the reader had moved it.
+- A `**Group:**` line that the owner wrote elsewhere in a story of 2.0 stays the owner's text. It had stopped the map
+  from being drawn, and `groups` would have replaced it.
+- With the panel of the village square open, pointing still lights up the links.
+- Trees stand clear of houses, squares and lanes, and the character walks around them. Two versions with
+  such a mistake built in on purpose were caught by the checks.
+
+Left as they are: a second `**Group:**` line at the end of a feature is shown as plain text, without a warning.
+
+## Not measured
+
+- A first map of a large project with 2.1, and long sessions of several days.
+- Browsers other than Chrome. Systems other than Linux.
+- All numbers are one or two runs each.
+
+# explain v2.0.0: test results (older)
 
 Date: 2026-12-23. Claude Code 2.1.357, headless, default model (Opus 5.6) at the user's effort setting,
 `--permission-mode auto`, the skill loaded with `--plugin-dir`. Each run starts in a fresh copy of the

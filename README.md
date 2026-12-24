@@ -15,13 +15,15 @@ A skill is a Markdown file that gives Claude Code extra instructions. Claude loa
 
 ## explain
 
-For anyone who builds with Claude and doesn't want the result to be a black box. It draws your project as a small game map in the browser:
+For anyone who builds with Claude and doesn't want the result to be a black box. It draws your project as a small village in the browser, like a 2D game:
 
-![A map of a small recipe program: islands linked by bridges, a chef cooking on the two unfinished ones](evals/explain/map.png)
+![A small recipe program drawn as a village: houses on named squares, and a builder at work on one of them. The mouse points at that house, and the houses linked to it are ringed in blue and pink](evals/explain/map.png)
 
-- **Each feature is an island that looks like what it does:** a library to search, a bank for money, a laboratory for the tests. Bridges show which feature needs which.
-- **Colours show the status:** green is built, orange with a chef is being built, gray is planned.
-- **Click an island to read its story:** what you see, what happens step by step, which files do the work, and the choices hidden in the code, such as limits and defaults.
+- **Each feature is a house that looks like what it does:** a library to search, a bank for money, a laboratory for the tests. Features that belong together stand on one named square.
+- **Colours show the status:** green is built, orange with a builder is cooking (being made now), gray is planned.
+- **A gold star marks the features that many others need.**
+- **Point at a house to see its links:** blue for what it needs, pink for what it helps. The rest fades, so a big project stays readable.
+- **Click it for the close-up and its story:** what it needs on the left, what it helps on the right, and beside them what you see, what happens step by step, which files do the work, and the choices hidden in the code, such as limits and defaults.
 
 ### Live, while Claude builds
 
@@ -45,10 +47,10 @@ Everything stays on your computer, in a folder `.explain` that git ignores. It i
 |---|---:|
 | A feature built without a map | 259k |
 | The same feature with the live map | 254k (price 5% higher, 8 s longer) |
-| First map of a toy project with `/explain` | 132k |
+| First map of a toy project with `/explain` | 132k to 136k |
 | Saying yes in the same project, then building the feature | 744k |
 | First explanation of a large web app (version 1.0) | 1.7M to 2.0M |
-| A later run, or a map from a 1.0 explanation | 124k to 315k |
+| A later run, or a map from an older version | 89k to 315k |
 
 - **Following the work uses no tokens:** a small program on your computer does it. Claude only writes the stories.
 - **The first map is the expensive part:** Claude has to read the project. In a new project there is nothing to read yet, so it is almost free.
@@ -63,6 +65,7 @@ Everything stays on your computer, in a folder `.explain` that git ignores. It i
 - Claude Code may ask if it can run `live.py`. Choose "don't ask again" to keep the map live without questions.
 - You can write your own notes in `.explain/story.md`. The program doesn't let Claude drop them.
 - If the project checks its formatting with Prettier, add `.explain` to `.prettierignore`.
+- Coming from 2.0? Your maps keep working. The next `/explain` sorts the features into named groups.
 - Coming from 1.0? The first `/explain` turns your `context_for_user_<project>.md` into the map. You can then delete that file.
 
 ## token-efficiency

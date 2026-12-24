@@ -2,6 +2,7 @@
 
 One line per skill change: `YYYY-MM-DD <skill> vX.Y.Z: what changed`. Newest first.
 
+- 2026-12-24 explain v2.1.0: the map is a village: houses on named squares, no roads; pointing at a house lights up what it needs and helps, a click opens a close-up; a builder instead of the chef; older maps keep working (evals/explain/RESULTS.md)
 - 2026-12-23 explain v2.0.0: `/explain` now draws a game map in the browser instead of writing context_for_user_<project>.md, and the map can follow the work live; old files are taken over (evals/explain/RESULTS.md)
 - 2026-12-22 explain v1.0.0: new skill; tested on a toy project, this library and two real projects (evals/explain/RESULTS.md)
 - 2026-12-17 token-efficiency v1.0.0: new skill; A/B tested on 3 tasks (evals/token-efficiency/RESULTS.md)

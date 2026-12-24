@@ -56,13 +56,26 @@ class PageTest(unittest.TestCase):
         _, data, read = self.made(text)
         return read.articles[str([f["name"] for f in data["feats"]].index(name))]
 
-    def test_every_feature_has_a_panel_and_a_spot(self):
+    def test_every_feature_has_a_panel_and_a_house(self):
         _, data, read = self.made()
         self.assertEqual([f["name"] for f in data["feats"]], ["Search", "Basket", "Gift cards", "shop"])
         self.assertEqual([f["st"] for f in data["feats"]], ["built", "cooking", "planned", "built"])
         self.assertEqual([f["look"] for f in data["feats"]], ["library", "storehouse", "bank", "town"])
         self.assertEqual(set(read.articles), {"0", "1", "2", "3"})
-        self.assertEqual([(e["a"], e["b"]) for e in data["edges"]], [(1, 0), (2, 1)])
+        self.assertEqual(data["edges"], [{"a": 1, "b": 0}, {"a": 2, "b": 1}])
+
+    def test_every_feature_is_in_one_group_and_the_places_in_none(self):
+        text = GOOD.replace("**Looks like:** library\n", "**Looks like:** library\n**Group:** Find it\n")
+        text = text.replace("- `tests/`: we test cases such as an empty word.", TESTS)
+        self.assertEqual(self.made(text)[1]["groups"][0], {"name": "Find it", "of": [0]})
+        for text in (text, GOOD, V1):
+            groups = self.made(text)[1]["groups"]
+            self.assertEqual(sorted(i for g in groups for i in g["of"]), [0, 1, 2])
+            self.assertTrue(all(g["name"] for g in groups))
+
+    def test_features_that_need_each_other_are_two_links(self):
+        text = GOOD.replace("used by Basket", "needs Basket; used by Basket")
+        self.assertEqual(self.made(text)[1]["edges"], [{"a": 0, "b": 1}, {"a": 1, "b": 0}, {"a": 2, "b": 1}])
 
     def test_panels_tell_the_story(self):
         self.assertIn("You type a word", self.panel("Search"))

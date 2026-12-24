@@ -1,88 +1,218 @@
-// Checks the map in a real browser. Draw the toy project's map, serve its folder, then run this with Playwright:
-//   python3 -m http.server 8932 --bind 127.0.0.1 --directory <folder with map.html>
+// Checks the map in a real browser. Put the toy project's map.html and the pages of made_up.py in one folder, then:
+//   python3 evals/explain/made_up.py <folder>
+//   python3 -m http.server 8932 --bind 127.0.0.1 --directory <folder>
+// and run this with Playwright.
 // SHOTS: an existing folder for pictures, or '' for none.
-async (page) => {
-  const URL = 'http://127.0.0.1:8932/map.html', SHOTS = '';
-  const out = [], bad = [];
-  const ok = (name, value) => out.push((value ? 'ok   ' : 'FAIL ') + name);
-  const shot = async name => { if (SHOTS) await page.screenshot({ path: SHOTS + name + '.png' }); };
-  const wait = ms => page.waitForTimeout(ms);
-  page.setDefaultTimeout(6000);
-  page.on('pageerror', e => bad.push('error: ' + e.message));
-  page.on('console', m => { if (m.type() === 'error') bad.push('console: ' + m.text()); });
-  let live = null;  // what live.js says; null: there is no such file
-  await page.route('**/live.js*', r => live ? r.fulfill({ contentType: 'text/javascript', body: `explainLive(${JSON.stringify(live)})` }) : r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
-  const load = async (w = 1440, h = 900) => { await page.setViewportSize({ width: w, height: h }); await page.goto(URL + '?' + Math.random()); await wait(400); };
-  const index = name => page.evaluate(n => F.findIndex(f => f.name == n), name);
-  const opened = async () => { await wait(150); await page.waitForFunction(() => open !== null && !walk); await wait(500); };
-  const go = async name => { await page.locator(`.isle[data-i="${await index(name)}"]`).click(); await opened(); };
-  const seen = sel => page.evaluate(s => $(`#text>article[data-i="${open}"] ${s}`)?.textContent, sel);
-  const now = (name, extra = {}) => ({ name, file: 'x', at: Date.now() / 1000, ...extra });
-  try {
-    await page.goto(URL); const base = await page.evaluate(() => ({ story: D.stamp, live: true, now: null, started: {}, changed: {}, unknown: [], problem: '' }));
+async (first) => {
+  const SITE = 'http://127.0.0.1:8932/', SHOTS = '';
+  // a hidden browser, so that a real mouse on the screen can't disturb; each part has its own page, and they run together
+  const browser = await first.context().browser().browserType().launch({ headless: true, channel: 'chrome' });
+  const part = async (title, work) => {
+    const context = await browser.newContext(), page = await context.newPage(), out = [], bad = [], state = { live: null };  // live: what live.js says; null: there is no such file
+    const ok = (name, value) => out.push((value ? 'ok   ' : 'FAIL ') + name);
+    const shot = async name => { if (SHOTS) await page.screenshot({ path: SHOTS + name + '.png' }); };
+    const wait = ms => page.waitForTimeout(ms), until = (f, arg) => page.waitForFunction(f, arg).then(() => wait(120));
+    const drawn = () => page.evaluate(() => new Promise(done => { let n = 0, was = last; const look = () => { if (last != was) { was = last; n++; } if (n > 1) done(); else requestAnimationFrame(look); }; look(); }));  // two more pictures are on the screen
+    page.setDefaultTimeout(9000);
+    page.on('pageerror', e => bad.push('error: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error') bad.push('console: ' + m.text()); });
+    await page.route('**/live.js*', r => r.fulfill({ contentType: 'text/javascript', body: state.live ? `explainLive(${JSON.stringify(state.live)})` : '' }));
+    const load = async (w = 1440, h = 900, file = 'map') => { await page.setViewportSize({ width: w, height: h }); await page.goto(SITE + file + '.html?' + Math.random()); await drawn(); await wait(300); };
+    const index = name => page.evaluate(n => F.findIndex(f => f.name == n), name);
+    const opened = async () => { await wait(100); await until(() => open !== null && !move && fade == 1); };
+    const close = async () => { if (await page.evaluate(() => open !== null)) { await page.locator('#shut').click(); await until(() => !move && fade == 1); } };
+    const go = async name => { await close(); await page.locator(`.house[data-i="${await index(name)}"]`).click(); await opened(); };
+    const seen = sel => page.evaluate(s => $(`#text>article[data-i="${open}"] ${s}`)?.textContent, sel);
+    const now = (name, extra = {}) => ({ name, file: 'x', at: Date.now() / 1000, ...extra });
+    try { await load(); const base = await page.evaluate(() => ({ story: D.stamp, live: true, now: null, started: {}, changed: {}, unknown: [], problem: '' })); await work({ page, ok, out, shot, wait, until, drawn, load, index, opened, go, seen, now, state, base }); }
+    catch (e) { bad.push(title + ': ' + e.message.slice(0, 600)); }
+    await context.close();
+    return { out: out.map(o => o.replace(/^(\S+ +)/, `$1${title}: `)), bad };
+  };
+  const overlap = (w, h) => async ({ page, ok, shot, drawn, load }) => {  // nothing on top of anything else: every made-up project, whole map and all close-ups
+    const look = () => page.evaluate(() => {
+      const wrong = [], free = open !== null && !small() ? $('#panel').getBoundingClientRect().left : innerWidth, top = $('#top').getBoundingClientRect();
+      const box = r => ({ l: r.left, r: r.right, t: r.top, b: r.bottom }), hit = (a, b) => a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1;
+      const seen = $$('.house').filter(b => b.style.visibility != 'hidden').map(b => { const i = +b.dataset.i, p = cur[i], w = F[i].w / 2 * S; return { n: F[i].name, name: box(b.getBoundingClientRect()), land: { l: p.x - w, r: p.x + w, t: p.y, b: p.y + 44 * S } }; });
+      const signs = $$('.sign').map(s => ({ n: 'sign ' + s.textContent, ...box(s.getBoundingClientRect()) }));
+      seen.forEach((a, k) => { seen.slice(k + 1).forEach(b => { if (hit(a.name, b.name) || hit(a.name, b.land) || hit(a.land, b.name) || hit(a.land, b.land)) wrong.push(a.n + ' on ' + b.n); }); signs.forEach(g => { if (hit(a.name, g) || hit(a.land, g)) wrong.push(a.n + ' on ' + g.n); }); });
+      scene.trees.forEach(([x, y]) => { const tree = { l: x - 5, r: x + 6, t: y - 15, b: y + 2 }, near = (l, t, w, h) => hit(tree, { l, r: l + w, t, b: t + h });
+        if (scene.boxes.some(b => near(b.x, b.y - 17 / S, b.w, b.h + 17 / S)) || F.some((f, i) => at(i) && near(at(i)[0] - f.w / 2 - 6, at(i)[1] - 20, f.w + 12, 61 + 70 / S)) || (scene.lanes || []).some(l => near(l.from[0], l.from[1] - 8, l.to[0] - l.from[0], 16))) wrong.push('a tree in the way'); });
+      const fits = scene.w <= room()[0] / S && scene.h <= room()[1] / S;
+      seen.forEach(a => { if (a.name.b - a.name.t > 88) wrong.push(a.n + ' is too high'); });
+      if (near && !fits) wrong.push(F[open].name + ' needs dragging');
+      if (fits) seen.forEach(a => { if (a.name.l < 0 || a.name.r > free || a.name.b > innerHeight || hit(a.land, box(top))) wrong.push(a.n + ' outside'); });
+      if (near) { const want = [...new Set([open, ...needs(open), ...helps(open)])].map(i => F[i].name).sort().join(), have = seen.map(a => a.n).sort().join(); if (want != have) wrong.push(F[open].name + ' shows ' + have); if (scene.lanes.length > 2) wrong.push('lanes'); }
+      $$('.house').forEach((b, i) => { const s = $('span', b); if (at(i) && (s.scrollWidth > s.clientWidth || b.scrollWidth > b.clientWidth)) wrong.push(F[i].name + ' is cut off');
+        const text = $('b', b).firstChild, room = (F[i].w + 10) * S - 20; let from = 0;  // a word may only be broken when small letters don't help
+        for (const word of at(i) ? F[i].name.split(' ') : []) { const r = document.createRange(); r.setStart(text, from); r.setEnd(text, from += word.length); from++; if (new Set([...r.getClientRects()].map(q => q.top)).size > 1 && !word.includes('-') && wordWidth(word, 10) < room) wrong.push(word + ' is broken'); } });
+      return { wrong, fits };
+    });
+    for (const file of ['map', 'none', 'one', 'five', 'hub', 'hub-old', 'long', 'thirty']) {
+      await load(w, h, file); const wrong = [], n = await page.evaluate(() => real.length); let r = await look(), fits = 0; wrong.push(...r.wrong); const all = r.fits;
+      if (SHOTS) await shot(`${file}-${w}`);
+      for (let i = 0; i < n; i++) { await page.evaluate(i => { if (!calm) pause(true); show(i, false, false); }, i); await drawn(); r = await look(); wrong.push(...r.wrong); fits += await page.evaluate(() => !!near); }
+      ok(`${file} ${w}x${h}: nothing overlaps; whole map ${all ? 'fits' : 'needs dragging'}, ${fits} of ${n} have a close-up ${wrong.slice(0, 4)}`, !wrong.length);
+    }
+  };
+  const start = Date.now(), done = await Promise.all([
+    part('start and clicks', async ({ page, ok, out, shot, wait, until, load, index, opened, go, seen }) => {
     await load(); await shot('1-start');
     ok('works without live.js, and does not say Live', await page.locator('#live').isHidden());
     ok('counts', (await page.locator('#sum').textContent()) === '3 built, 1 cooking, 1 planned');
     out.push(...await page.evaluate(() => {
-      const res = [], say = (n, list) => res.push((list.length ? 'FAIL ' : 'ok   ') + n + ' ' + list), strip = $('#top').getBoundingClientRect(), s = $('#say').getBoundingClientRect();
-      say('bridges cross no other island', E.filter(e => e.pts.some(p => { const k = onLand(p[0], p[1], 2); return k >= 0 && k != e.a && k != e.b; })).map(e => F[e.a].name));
-      const box = f => ({ l: (f.x - f.w / 2 - cam[0]) * S, r: (f.x + f.w / 2 - cam[0]) * S, t: (f.y - 6 - cam[1]) * S, b: (f.y + 60 - cam[1]) * S });
-      say('the top strip covers no island', F.filter(f => box(f).t < strip.bottom).map(f => f.name));
-      say('the bubble covers no island', F.filter(f => { const b = box(f); return s.left < b.r && s.right > b.l && s.top < b.b && s.bottom > b.t; }).map(f => f.name));
-      const wet = [], jump = [];
+      const res = [], say = (n, list) => res.push((list.length ? 'FAIL ' : 'ok   ') + n + ' ' + list), wet = [], jump = [];
+      const on = (x, y) => F.findIndex((f, i) => { const [u, v] = whole.spots[i]; return Math.abs(x - u) < f.w / 2 && y > v && y < v + 42; });
       F.forEach((_, a) => F.forEach((_, b) => { if (a == b) return; const r = route(a, b), l = r[r.length - 1], t = stand(b);
-        if (r.some(q => q[2]) && r.some(q => { const k = onLand(q[0], q[1]); return k >= 0 && k != a && k != b; })) wet.push(a + '>' + b);
+        if (r.some(q => { const k = on(q[0], q[1]); return k >= 0 && k != a && k != b; })) wet.push(a + '>' + b);
         if (Math.hypot(l[0] - t[0], l[1] - t[1]) > 2 || r.some((q, i) => i && Math.hypot(q[0] - r[i - 1][0], q[1] - r[i - 1][1]) > 9)) jump.push(a + '>' + b); }));
-      say('the boat stays on the sea', wet); say('every trip arrives without jumps', jump); return res;
+      say('nobody walks through another house', wet); say('every trip arrives without jumps', jump); return res;
     }));
-    // clicks, panel, tabs, steps, keys
-    await go('Tests'); ok('laboratory: ' + await seen('.looks'), (await seen('.looks')) === 'Laboratory: where things are tested'); await shot('2-laboratory');
+    for (const file of ['hub', 'five', 'thirty', 'long']) {
+      await load(1440, 900, file); const bad = await page.evaluate(() => {
+        const wrong = [], n = F.length, on = (x, y) => F.findIndex((f, i) => { const [u, v] = whole.spots[i]; return Math.abs(x - u) < f.w / 2 && y > v && y < v + 42; });
+        for (let k = 0; k < 60; k++) { const a = k * 7 % n, b = (k * 11 + 3) % n; if (a == b) continue; const r = route(a, b), l = r[r.length - 1], t = stand(b);
+          if (r.some(q => { const h = on(...q); return h >= 0 && h != a && h != b; })) wrong.push('through a house ' + a + '>' + b);
+          if (r.some(q => whole.trees.some(([x, y]) => Math.abs(q[0] - x) < 6 && q[1] > y - 8 && q[1] < y + 6))) wrong.push('through a tree ' + a + '>' + b);
+          if (Math.hypot(l[0] - t[0], l[1] - t[1]) > 2 || r.some((q, i) => i && Math.hypot(q[0] - r[i - 1][0], q[1] - r[i - 1][1]) > 9)) wrong.push('jump ' + a + '>' + b); }
+        return wrong; });
+      ok(`walking through ${file} ${bad.slice(0, 3)}`, !bad.length);
+    }
+    await load(); await go('Tests'); ok('laboratory: ' + await seen('.looks'), (await seen('.looks')) === 'Laboratory: where things are tested'); await shot('2-laboratory');
     ok('no status mark on the laboratory', await page.locator('#mark').isHidden());
-    ok('all islands visible beside the panel', await page.evaluate(() => { const p = $('#panel').getBoundingClientRect(); return $$('.isle').every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= p.left && r.bottom <= innerHeight; }); }));
+    ok('the laboratory has no close-up and stays in view', await page.evaluate(() => { const r = $(`.house[data-i="${LAB}"]`).getBoundingClientRect(); return !near && r.left >= 0 && r.right <= $('#panel').getBoundingClientRect().left; }));
     await go('Shopping list'); await page.getByRole('tab', { name: 'Still to cook' }).locator('visible=true').click(); ok('still to cook', (await page.locator('.ticket').locator('visible=true').textContent()).includes('amounts')); await shot('3-cooking');
     await page.getByRole('tab', { name: 'Step by step' }).locator('visible=true').click(); const w = page.locator('.walk').locator('visible=true');
     await w.getByText('Next').click(); ok('next step', (await w.locator('span').textContent()) === 'Step 2 of 2'); await w.getByText('Show all').click(); ok('all steps', await page.locator('.steps li').locator('visible=true').count() === 2);
-    await page.locator('.go', { hasText: 'Recipe collection' }).first(); await page.getByRole('tab', { name: 'What it does' }).locator('visible=true').click();
-    await page.locator('.go', { hasText: 'Recipe collection' }).locator('visible=true').click(); await opened(); ok('button in the panel goes to the linked island', (await seen('h2')) === 'Recipe collection');
+    ok('the panel does not repeat the links', await page.locator('.pane dl').locator('visible=true').count() === 0);
+    await page.locator('.house', { hasText: 'Recipe collection' }).click(); await opened(); ok('a click on a neighbor opens it', (await seen('h2')) === 'Recipe collection');
     await page.keyboard.press('Escape'); ok('Escape closes', await page.evaluate(() => open === null)); await wait(400);
-    const was = await page.evaluate(() => here); await page.keyboard.press('ArrowUp'); await opened(); ok('arrow keys walk', (await page.evaluate(() => here)) !== was);
+    ok('after Escape nothing is lit', await until(() => cur.every(p => p.a == 1) && $('#line').hidden).then(() => true, () => false)); const was = await page.evaluate(() => document.activeElement.dataset.i);
+    for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) if (was === await page.evaluate(() => document.activeElement.dataset.i)) await page.keyboard.press(k);
+    await wait(500); const to = await page.evaluate(() => document.activeElement.dataset.i); ok('arrow keys go to another house and light it', to !== was && await page.evaluate(() => open === null && (over == document.activeElement.dataset.i || F[document.activeElement.dataset.i].place)));
+    await page.keyboard.press('Enter'); await opened(); ok('Enter opens it', to == await page.evaluate(() => open));
+    ok('the words: village square, cooking, and no islands', await page.evaluate(() => { const all = document.body.innerText + $('#say').textContent; return /village square/.test($('#names').textContent) && /1 cooking/.test($('#sum').textContent) && !/island|chef|\bsea\b/i.test(all); }));
     await go('Sharing'); await shot('4-planned'); await page.locator('#shut').click();
     await page.locator('#pause').click(); const t = await page.evaluate(() => T); await wait(250); ok('pause', t === await page.evaluate(() => T)); await page.locator('#pause').click();
-    // live: what the page does when live.js changes
-    live = base; await load(); await wait(1200); ok('says Live', await page.locator('#live').isVisible());
-    live = { ...base, now: now('Recipe collection') }; await wait(4200);
-    ok('the character walks to the island Claude works on', await page.evaluate(() => F[here].name == 'Recipe collection' && !walk && open === null));
-    ok('its ground stays green', await page.evaluate(() => F[here].st == 'built')); ok('the name says so', (await page.locator('.isle', { hasText: 'Claude is working here' }).count()) === 1); await shot('5-working');
-    await go('Search'); live = { ...base, now: now('Shopping list') }; await wait(2500);
+    }),
+    part('live', async ({ page, ok, shot, wait, until, load, go, seen, now, state, base }) => {
+    state.live = base; await load(); await wait(1200); ok('says Live', await page.locator('#live').isVisible());
+    state.live = { ...base, now: now('Recipe collection') }; await wait(4200);
+    ok('the character walks to the house Claude works on', await page.evaluate(() => F[here].name == 'Recipe collection' && !walk && open === null && !near));
+    ok('its ground stays green', await page.evaluate(() => F[here].st == 'built')); ok('the name says so', (await page.locator('.house', { hasText: 'Claude is working here' }).count()) === 1); await shot('5-working');
+    await go('Search'); state.live = { ...base, now: now('Shopping list') }; await wait(2500);
     ok('an open panel is not disturbed', await page.evaluate(() => F[open].name == 'Search')); await page.keyboard.press('Escape'); await wait(3500);
     ok('after closing, the character goes back to work', await page.evaluate(() => F[here].name == 'Shopping list' && open === null));
-    live = { ...base, started: { Search: ['recipes/search.py'] }, now: now('Search') }; await wait(4500);
-    ok('a finished island stays green while it is changed', await page.evaluate(() => { const i = F.findIndex(f => f.name == 'Search'); return F[i].st == 'built' && busy(i) && $('#sum').textContent == '3 built, 1 cooking, 1 planned'; }));
+    state.live = { ...base, started: { Search: ['recipes/search.py'] }, now: now('Search') }; await wait(4500);
+    ok('a finished house stays green while it is changed', await page.evaluate(() => { const i = F.findIndex(f => f.name == 'Search'); return F[i].st == 'built' && busy(i) && $('#sum').textContent == '3 built, 1 cooking, 1 planned'; }));
     await go('Search'); ok('and says so: ' + await seen('.note'), (await seen('.note')) == 'Claude is changing this. Files so far: recipes/search.py.'); await shot('5-changing'); await page.keyboard.press('Escape');
-    live = { ...base, now: now('Tests', { lab: true }) }; await wait(5000); ok('test files lead to the laboratory', await page.evaluate(() => here == LAB));
-    live = { ...base, started: { Sharing: ['share/mail.py'] }, changed: { Search: ['recipes/search.py'] }, unknown: ['notes/<b>x</b>.py'], now: now('Sharing') }; await wait(5000);
+    state.live = { ...base, now: now('Tests', { lab: true }) }; await wait(5000); ok('test files lead to the laboratory', await page.evaluate(() => here == LAB));
+    state.live = { ...base, started: { Sharing: ['share/mail.py'] }, changed: { Search: ['recipes/search.py'] }, unknown: ['notes/<b>x</b>.py'], now: now('Sharing') }; await wait(5000);
     ok('a started feature is cooking', await page.evaluate(() => F.find(f => f.name == 'Sharing').st == 'cooking') && (await page.locator('#sum').textContent()) === '3 built, 2 cooking, 0 planned'); await shot('6-started');
     await go('Sharing'); ok('its files so far: ' + await seen('.note'), (await seen('.note')).includes('share/mail.py')); await shot('7-started-panel');
     await go('Search'); ok('changed: ' + await seen('.note'), (await seen('.note')).includes('Changed since this was written: recipes/search.py'));
     await go('recipe-box'); ok('unknown files in the town, as plain text', (await seen('.note')).includes('notes/<b>x</b>.py'));
-    await page.keyboard.press('Escape'); live = { ...base, now: now('Search', { at: Date.now() / 1000 - 700 }) }; await wait(1500); ok('old news is no news', await page.evaluate(() => now === -1));
-    live = { ...base, problem: 'The story could not be read: x' }; await wait(1500); ok('a problem is shown', await page.locator('#problem').isVisible());
-    // a new story: load once, come back to the same place, never in circles
-    live = base; await wait(1200); await go('Shopping list'); await page.getByRole('tab', { name: 'Step by step' }).locator('visible=true').click();
-    let loads = 0; page.on('load', () => loads++); live = { ...base, story: 'another ' + Math.random() }; await wait(4500);
+    await page.keyboard.press('Escape'); state.live = { ...base, now: now('Search', { at: Date.now() / 1000 - 700 }) }; await wait(1500); ok('old news is no news', await page.evaluate(() => now === -1));
+    state.live = { ...base, problem: 'The story could not be read: x' }; await wait(1500); ok('a problem is shown', await page.locator('#problem').isVisible());
+    }),
+    part('new story', async ({ page, ok, wait, load, go, state, base }) => {  // load once, come back to the same place, never in circles
+      await page.addInitScript(() => { window.ghosts = 0; const look = () => { try { if (near) ghosts = Math.max(ghosts, cur.filter((p, i) => !near.spots[i] && p.a > 0).length); } catch (e) { /* not there yet */ } requestAnimationFrame(look); }; requestAnimationFrame(look); });
+      state.live = base; await load();
+    state.live = base; await wait(1200); await go('Shopping list'); await page.getByRole('tab', { name: 'Step by step' }).locator('visible=true').click();
+    let loads = 0; page.on('load', () => loads++); state.live = { ...base, story: 'another ' + Math.random() }; await wait(4500);
     ok('a new story loads the page once, not in circles: ' + loads, loads === 1);
-    ok('same island, panel and tab afterwards', await page.evaluate(() => F[here].name == 'Shopping list' && open === here && $(`#text>article[data-i="${open}"] [role=tab][aria-selected=true]`).textContent == 'Step by step'));
-    // other windows
-    live = null; await load(1280, 680); await shot('8-laptop'); await load(420, 800); await shot('9-phone');
-    const c0 = await page.evaluate(() => cam[0]); let moved = 0;
-    for (const [from, to] of [[120, 300], [300, 120]]) { await page.mouse.move(from, 660); await page.mouse.down(); await page.mouse.move(to, 660, { steps: 8 }); await page.mouse.up(); await wait(300); moved = Math.max(moved, Math.abs(await page.evaluate(() => cam[0]) - c0)); }
+    const ghosts = await page.evaluate(() => window.ghosts); ok('the close-up comes back without other houses: ' + ghosts, ghosts === 0);
+    ok('same house, panel and tab afterwards', await page.evaluate(() => F[here].name == 'Shopping list' && open === here && $(`#text>article[data-i="${open}"] [role=tab][aria-selected=true]`).textContent == 'Step by step'));
+    }),
+    part('pointing', async ({ page, ok, shot, wait, until, load, opened }) => {  // lights up what is linked, and only that
+    await load(1440, 900, 'hub'); ok('the features that many others need are marked before anyone points', await page.evaluate(() => {
+      const s = $$('.house.star').map(b => +b.dataset.i);
+      return s.length > 2 && s.length < 7 && real.every((_, i) => s.includes(i) == (helps(i).length * 3 >= real.length && helps(i).length > 2)) && s.every(i => $('em', $$('.house')[i]).textContent == `★ helps ${helps(i).length} others`);
+    }));
+    await load(1440, 900, 'thirty'); ok('in a big project the top ones are marked', await page.evaluate(() => { const s = $$('.house.star').map(b => helps(+b.dataset.i).length), most = Math.max(...real.map((_, i) => helps(i).length)); return s.length > 0 && s.length < 7 && s.includes(most); })); await load(1440, 900, 'hub');
+    const hubs = await page.evaluate(() => real.map((_, i) => i).sort((a, b) => Object.keys(linked(b)).length - Object.keys(linked(a)).length));
+    const both = await page.evaluate(() => real.findIndex((_, i) => Object.values(linked(i)).includes('both')));
+    for (const [i, name] of [[hubs[0], 'most links'], [hubs[13], 'fewest links'], [both, 'help each other']]) {
+      await page.locator(`.house[data-i="${i}"]`).hover(); await wait(900); await shot('point-' + name.replace(/ /g, '-'));
+      ok('pointing (' + name + '): colors, words, fading and the sentence', await page.evaluate(i => { if (!$('#say').hidden) return false; const how = linked(i), b = $$('.house'), n = needs(i).length, h = helps(i).length;
+        return F.every((_, k) => k == i ? b[k].classList.contains('me') && cur[k].a == 1 : how[k] ? b[k].classList.contains(how[k]) && $('em', b[k]).textContent == TELL[how[k]] && cur[k].a == 1 : !b[k].matches('.needs,.helps,.both') && cur[k].a < .35)
+          && $('#line').textContent == `${F[i].name} ${n ? 'needs ' + n : 'needs nothing'} and ${h ? 'helps ' + h : 'nothing needs it'}`; }, i));
+    }
+    const flash = await page.evaluate(async () => {
+      const a = $$('.house'), rest = ms => new Promise(r => setTimeout(r, ms)), dark = [], eye = new MutationObserver(() => dark.push(!$('.house.me')));
+      a[0].onmouseenter(); eye.observe(names, { subtree: true, attributes: true, attributeFilter: ['class'] });
+      a[0].onmouseleave(); await rest(80); a[1].onmouseenter(); await rest(300); eye.disconnect(); a[1].onmouseleave(); return dark.some(Boolean);
+    });
+    ok('no flash between two houses', !flash);
+    await page.mouse.move(700, 895); ok('pointing at the grass: all houses clear again', await until(() => cur.every(p => p.a == 1) && $('#line').hidden && !$('.house.needs,.house.helps')).then(() => true, () => false));
+    await page.locator(`.house[data-i="${hubs[0]}"]`).hover(); await until(() => over >= 0); for (let i = 0; i < 12; i++) { await page.mouse.move(700 + i * 4, 893 + i % 2); await wait(40); }
+    ok('the light also goes out while the mouse keeps moving over the grass', await page.evaluate(() => over === -1));
+    await page.locator(`.house[data-i="${await page.evaluate(() => TOWN)}"]`).click(); await opened(); const free = await page.evaluate(() => real.findIndex((_, i) => helps(i).length && cur[i].x + 60 < $('#panel').getBoundingClientRect().left));
+    await page.locator(`.house[data-i="${free}"]`).hover(); await wait(500); ok('with the panel of the town open, pointing still lights the links', await page.evaluate(i => $$('.house.me').length == 1 && $$('.house.helps,.house.both').length == helps(i).length, free)); await page.locator('#shut').click(); await wait(700);
+    await page.locator(`.house[data-i="${hubs[0]}"]`).click(); await opened(); await shot('close-up-most-links');
+    ok('close-up: signs with numbers', await page.evaluate(() => { const [a, b] = $$('.sign').map(s => s.textContent), n = needs(open).length, h = helps(open).length; return a == (n ? `It needs ${n}` : 'It needs nothing') && b.startsWith(h ? `It helps ${h}` : 'Nothing needs it'); }));
+    const next = await page.evaluate(() => helps(open)[0]); await page.locator(`.house[data-i="${next}"]`).click(); await opened(); ok('a neighbor becomes the middle one', await page.evaluate(n => open == n && here == n, next)); await shot('close-up-neighbor');
+    await page.locator('#whole').click(); await wait(900); ok('Whole map goes back', await page.evaluate(() => open === null && !near && $('#whole').hidden));
+    }),
+    part('other windows', async ({ page, ok, shot, wait, until, load, index, seen }) => {
+    await load(1280, 680); await shot('8-laptop'); await load(420, 800); await shot('9-phone');
+    await page.locator('.house', { hasText: 'Shopping list' }).click(); await wait(700); await shot('9-phone-open');
+    ok('phone: no close-up, links stay lit', await page.evaluate(() => !near && open !== null && Object.entries(linked(open)).every(([k, how]) => $(`.house[data-i="${k}"]`).classList.contains(how))));
+    await page.locator('.go', { hasText: 'Recipe collection' }).locator('visible=true').click(); await wait(700); ok('phone: a button in the panel opens the linked house', (await seen('h2')) === 'Recipe collection');
+    await load(420, 800, 'thirty'); const sign = () => page.evaluate(() => $('.sign').getBoundingClientRect().top); let top = await sign(); ok('a high map starts at the top', top > 40 && top < 90);
+    await page.mouse.move(200, 400); await page.mouse.wheel(0, 500); await wait(1500); top = await sign(); ok('the wheel moves the map', top < -300); await page.mouse.wheel(0, -900); await wait(1500);
+    const c0 = await page.evaluate(() => cam[1]); let moved = 0;
+    for (const [from, to] of [[700, 300], [300, 700]]) { await page.mouse.move(8, from); await page.mouse.down(); await page.mouse.move(8, to, { steps: 8 }); await page.mouse.up(); await wait(300); moved = Math.max(moved, Math.abs(await page.evaluate(() => cam[1]) - c0)); }
     ok('dragging moves the map and opens nothing', moved > 50 && await page.evaluate(() => open === null && !walk));
+    const lost = []; for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); await until(() => { const b = document.activeElement.closest('.house'), r = b && b.getBoundingClientRect(); return !b || r.top > 50 && r.bottom < innerHeight + 1 && r.left > -20 && r.right < innerWidth + 20; }).catch(async () => lost.push(await page.evaluate(() => document.activeElement.textContent))); }
+    ok('the Tab key brings each house into the window ' + lost, !lost.length);
+    await load(900, 800, 'thirty'); const turns = [];
+    for (let i = 0; i < 30; i += 3) {  // a name just under the bar, where the sentence makes the bar higher
+      const spot = await page.evaluate(i => { over = -1; tell(); const low = $('#hud').getBoundingClientRect().bottom; pan = [at(i)[0] - 450 / S, at(i)[1] + 41 - (low + 4 - TOP) / S - TOP / S + TOP / S]; return low; }, i); await wait(900);
+      const p = await page.evaluate(i => { const r = $$('.house')[i].getBoundingClientRect(); return [r.left + r.width / 2, r.top + 8]; }, i); if (p[1] < 40 || p[1] > 140) continue;
+      await page.mouse.move(...p); turns.push(await page.evaluate(async () => { let n = 0, was = over; for (const end = performance.now() + 900; performance.now() < end;) { await new Promise(requestAnimationFrame); if (over != was) { n++; was = over; } } return n; })); await page.mouse.move(890, 790); await wait(200);
+    }
+    ok('no flicker under the bar: ' + turns, turns.length > 1 && turns.every(n => n < 3));
+    await load(390, 844, 'hub'); await page.evaluate(() => show(TOWN)); await wait(700); await page.locator('#shut').click(); await wait(1200);
+    ok('phone: after closing, the house is still in the window', await page.evaluate(() => { const r = $$('.house')[TOWN].getBoundingClientRect(); return r.top > 40 && r.bottom < innerHeight; }));
     await page.emulateMedia({ reducedMotion: 'reduce' }); await load(); const still = await page.evaluate(() => T); await wait(300);
-    ok('reduced motion: nothing moves by itself', still === await page.evaluate(() => T)); await page.locator(`.isle[data-i="${await index('Tests')}"]`).click(); await wait(200); ok('reduced motion: opens at once', await page.evaluate(() => open == LAB));
+    ok('reduced motion: nothing moves by itself', still === await page.evaluate(() => T)); await page.locator(`.house[data-i="${await index('Tests')}"]`).click(); await wait(200); ok('reduced motion: opens at once', await page.evaluate(() => open == LAB));
     await page.emulateMedia({ reducedMotion: null });
-    // every place on one sheet
     await load(); await page.evaluate(() => { const k = document.createElement('canvas'), n = Object.keys(PLACES); k.width = 540; k.height = 340; const c = k.getContext('2d'); c.fillStyle = '#b6ecae'; c.fillRect(0, 0, 540, 340); n.forEach((l, i) => { const x = 62 + i % 5 * 106, y = 58 + (i / 5 | 0) * 80; place(c, l, 'solid', x, y); alive(c, l, x, y, 3000); }); k.style.cssText = 'position:fixed;left:0;top:0;width:1440px;height:907px;z-index:99;image-rendering:pixelated'; document.body.append(k); });
     await shot('places'); ok('places: ' + await page.evaluate(() => Object.keys(PLACES).length), true);
-  } catch (e) { bad.push(e.message.slice(0, 600)); }
-  return { out, bad };
+    }),
+    part('the top bar', async ({ page, ok, shot, wait, until, load }) => {  // in every width; nothing moves or wraps when someone points at a house
+      const bar = () => page.evaluate(() => { const r = s => $(s).getBoundingClientRect(), t = $('#tools'); return { high: Math.max(r('#hud').height, t.offsetHeight), hud: r('#hud').right, tools: r('#tools').left, end: Math.max(...['#hud', '#tools', '#line'].map(s => r(s).right)), sign: r('.sign').top, low: r('#hud').bottom, text: $('#line').scrollWidth <= $('#line').clientWidth, title: r('h1').width }; });
+      for (const w of [1440, 1366, 1280, 1024, 850, 780]) {
+        await load(w, 800, 'hub'); const rest = await bar(); const long = await page.evaluate(() => real.map((f, i) => [f.name.length, i]).filter(([, i]) => cur[i].y < innerHeight - 150).sort((a, b) => b[0] - a[0])[0][1]); await page.locator(`.house[data-i="${long}"]`).hover(); await until(() => over >= 0); const lit = await bar(); if (w == 1280 || w == 850) await shot('bar-' + w);
+        ok(`${w}: one line, the same height, inside the window ${JSON.stringify([rest, lit])}`, rest.high < 48 && lit.high == rest.high && lit.end <= w - 8 && rest.end <= w - 8 && lit.hud <= lit.tools && lit.text && rest.sign > rest.low - 1);
+      }
+      for (const w of [1366, 1024, 900, 780]) { await load(w, 800, 'thirty'); await page.evaluate(() => show(0)); await wait(700); if (w == 1024) await shot('bar-open'); ok(`${w}: buttons beside the open panel, title readable, all pieces of the bar`, await page.evaluate(() => { const b = $('#bar'), p = b.lastChild.getBoundingClientRect(); return $('#tools').getBoundingClientRect().right <= $('#panel').getBoundingClientRect().left && (!$('#hud').offsetWidth || $('h1').scrollWidth <= $('h1').clientWidth) && (!b.offsetWidth || p.width > .5 && p.right <= b.getBoundingClientRect().right + 1); })); }
+      await load(390, 844, 'thirty'); ok('phone: all pieces of the bar', await page.evaluate(() => { const b = $('#bar'), p = b.lastChild.getBoundingClientRect(); return p.width > .5 && p.right <= b.getBoundingClientRect().right + 1; }));
+      for (const [w, h, file] of [[1440, 900, 'thirty'], [1280, 800, 'hub'], [1280, 720, 'five'], [1100, 800, 'hub']]) { await load(w, h, file); if (w == 1280) await shot('hint-' + file); ok(`${file} ${w}: the first hint covers no name`, await page.evaluate(() => { const h = $('#say').getBoundingClientRect(); return !$('#say').hidden && $$('.house,.sign').every(b => { const r = b.getBoundingClientRect(); return r.right < h.left || r.left > h.right || r.bottom < h.top || r.top > h.bottom; }); })); }
+    }),
+    part('keys and place', async ({ page, ok, shot, wait, until, load, state, opened }) => {
+      await load(1440, 900, 'hub'); const i = await page.evaluate(() => { const n = real.map((_, i) => needs(i).length && helps(i).length > 2 ? i : -1).filter(i => i >= 0)[0]; show(n); return n; }); await opened();
+      await page.keyboard.press('Tab'); for (const k of ['ArrowRight', 'ArrowLeft']) { await page.evaluate(i => $$('.house')[i].focus(), i); await page.keyboard.press(k); await wait(200); if (k == 'ArrowRight') await shot('focus');
+        ok(k + ': the house with the focus looks different from its neighbors', await page.evaluate(() => { const me = document.activeElement, look = b => getComputedStyle(b).backgroundColor + getComputedStyle($('span', b)).backgroundColor; return me.matches('.house') && +me.dataset.i != open && $$('.house').filter(b => b != me && at(+b.dataset.i) && b.className == me.className).every(b => look(b) != look(me)); })); }
+      state.live = { live: true, now: null, started: {}, changed: {}, unknown: [], problem: '' }; await load(1280, 800, 'thirty'); await page.mouse.move(640, 500); await page.mouse.wheel(0, 200); await until(() => pan && !pan.start && Math.abs(cam[1] + TOP / S - pan[1]) < .2);
+      const y = await page.evaluate(() => cam[1]); let loads = 0; page.on('load', () => loads++); state.live = { ...state.live, story: 'another' }; await wait(2600); const then = await page.evaluate(() => cam[1]);
+      ok(`a new story leaves the map where it was: ${Math.round(y)} ${Math.round(then)} ${loads}`, loads == 1 && y > 20 && Math.abs(then - y) < 3);
+    }),
+    part('a real phone', async ({ ok }) => {  // touch, and a page that must not be wider than the screen
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }), page = await context.newPage();
+      const shot = async name => { if (SHOTS) await page.screenshot({ path: SHOTS + name + '.png' }); };
+      for (const file of ['hub', 'five', 'thirty']) {
+        await page.goto(SITE + file + '.html'); await page.waitForTimeout(700); await shot('phone-' + file);
+        ok(file + ': as wide as the screen', await page.evaluate(() => innerWidth == 390 && $$('.house,.sign').every(b => { const r = b.getBoundingClientRect(); return r.left >= -2 && r.right <= 392; })));
+      }
+      ok('the hint says tap', await page.evaluate(() => $('#say').textContent.trim().startsWith('Tap')));
+      const spot = await page.evaluate(() => { const r = $$('.house').map(b => b.getBoundingClientRect()).find(r => r.top > 100 && r.bottom < 600); return [r.left + 20, r.top + 8]; });
+      await page.touchscreen.tap(...spot); await page.waitForTimeout(700); await shot('phone-open');
+      ok('a tap opens the panel and lights the links', await page.evaluate(() => open !== null && !near && $$('.house.me').length == 1)); await context.close();
+    }),
+    part('1440x900', overlap(1440, 900)), part('1280x720', overlap(1280, 720)), part('390x844', overlap(390, 844)),
+  ]);
+  await browser.close();
+  return { seconds: Math.round((Date.now() - start) / 1000), out: done.flatMap(d => d.out), bad: done.flatMap(d => d.bad) };
 }

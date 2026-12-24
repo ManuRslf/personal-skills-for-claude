@@ -1,11 +1,12 @@
 """Keeps the map of a project up to date. Claude Code tells it about changes by itself, through hook.py; Claude types these:
 
 answer yes ["what it is for"]|no  remember whether the map is live in this project
-add NAME PLACE SENTENCE [NEEDS]   a planned feature; NEEDS is "A, B"
+add NAME PLACE SENTENCE [NEEDS] [GROUP]   a planned feature; NEEDS is "A, B" or "nothing"
 start NAME                        work on this feature begins
 write                             new text for features ("### Name ...") or sections ("## Name ..."), from standard input
 same NAME...                      these features changed, but their text is still true
 looks NAME=PLACE...               what features look like on the map
+groups "GROUP: NAME, NAME"...     which group of the map features are in
 tests SENTENCE                    what the tests check, in general terms
 remove NAME                       this feature is gone
 changed                           what changed since the text was written
@@ -359,8 +360,9 @@ class Map:
         self._story = story.parse(text)["features"]
         s["paths"] = {feature["name"]: feature["paths"] for feature in self.features}
         texts = {}
-        for feature in self.features:
-            texts[feature["name"]] = short(json.dumps({k: lines for k, lines in feature["parts"].items() if k != "Linked to"}))
+        for feature in self.features:  # another link or group doesn't make a text up to date
+            told = {k: lines for k, lines in feature["parts"].items() if k not in ("Linked to", "Group")}
+            texts[feature["name"]] = short(json.dumps(told))
             if texts[feature["name"]] != s["texts"].get(feature["name"], texts[feature["name"]]):
                 self.settled(feature["name"])
         for kind in ("started", "changed"):
@@ -443,6 +445,18 @@ def places(m):
             f"Features: {', '.join(without)}", f"Places: {' '.join(story.PLACES)}"] if without else []
 
 
+def ungrouped(m):
+    """What to do when features are in no group; it can be answered from the names alone."""
+    import story
+    without = [f["name"] for f in m.features if not f["group"]]
+    there = list(story.written_groups(m.features).values())
+    return [f'Put each feature into a group: {command("groups")} "<Group>: <Name>, <Name>" "<Group>: ..."',
+            "Two to six groups for the whole project, named by what the owner does or gets there, in everyday words "
+            '("Plan the garden", not "Core"). No need to open code.',
+            f"Features without a group: {', '.join(without)}",
+            *([f"Groups there are (use one if it fits): {', '.join(there)}"] if there else [])] if without else []
+
+
 def begin(folder):
     main, top, _ = folders(folder)
     if main in (Path.home(), Path(main.anchor)):
@@ -455,14 +469,16 @@ def begin(folder):
             m.state["begun"] = time.time()
             return f"First run. Write the story to {story_file}"
         m.sync()
-        commit, lines = story.parse(m.text())["commit"], [*places(m), *changed(m)]
+        commit, lines = story.parse(m.text())["commit"], changed(m)
         plans = [p for p in walk(top) if p.endswith(".md") and not p.startswith("context_for_user_")
                  and os.lstat(top / p).st_mtime > m.state["written"]] if m.state["written"] else []
         lines += [f"documents changed: {', '.join(plans)}"] if plans else []
         lines += [m.state["problem"]] if m.state["problem"] else []
+        place, group = places(m), ungrouped(m)
+        both = ["Run both commands in one, joined with &&."] if place and group else []
         m.state["begun"] = time.time()
     return "\n".join([f"Later run. The story is {story_file}, written {f'from commit {commit}' if commit else 'without git'}.",
-                      *(lines or ["Nothing changed since."])])
+                      *(lines or ["Nothing changed since."]), *place, *group, *both])
 
 
 def show(path):
@@ -642,7 +658,7 @@ def run(name, args):
             m.scan(move=True)  # what was changed just before, in the same shell command
         if name == "add":
             needs = [m.known_name(n.strip()) for n in (args[3] if len(args) > 3 else "").split(",") if n.strip().lower() not in ("", "-", "none", "nothing")]
-            m.change(story.add_planned(m.text(), *args[:3], needs))
+            m.change(story.add_planned(m.text(), *args[:3], needs, *args[4:5]))
         elif name == "start":
             m.state["started"].setdefault(m.known_name(*args), {"at": time.time(), "by": os.environ.get("CLAUDE_CODE_SESSION_ID", ""), "files": []})
             m.state["now"] = {"name": args[0], "file": "", "at": round(time.time()), "lab": False}
@@ -654,6 +670,15 @@ def run(name, args):
                 m.state["started"].pop(feature, None)
         elif name == "looks":
             m.draw(story.set_looks(m.text(), dict(a.rsplit("=", 1) for a in args)))
+        elif name == "groups":
+            wanted = {}
+            for word in args or [""]:
+                group, colon, names = word.partition(":")
+                names = [n.strip() for n in names.split(",") if n.strip()]
+                if not colon or not names:
+                    raise Problem(f'Nothing was changed. Write each group as "<Group>: <Name>, <Name>", not {word!r}.')
+                wanted.update({m.known_name(n): group for n in names})
+            m.draw(story.set_groups(m.text(), wanted))
         elif name == "tests":
             m.change(story.set_tests(m.text(), " ".join(args)))
         elif name == "remove":

@@ -7,7 +7,7 @@ context: fork
 background: false
 allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/live.py" *)
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Explain this project to its owner
@@ -46,8 +46,8 @@ Put as much as you can in each command: every round trip costs tokens.
 `LIVE begin` named the features whose files changed, files that no feature names, and changed
 documents, which may hold new plans.
 
-1. Nothing changed and no wish: `LIVE draw --open`, say so and stop. It asks for places: run the
-   `looks` command it shows.
+1. It asks for places or groups: run the command it shows; no code is needed for that. Then, if
+   nothing changed and there is no wish: `LIVE draw --open`, say so and stop.
    The wish is another language: open the story file and write it again in that language in one go,
    with its last line and the notes after it. The code isn't needed for this. Then step 4.
 2. Read only what changed (`git diff <commit> -- <those files>`, never files that hold keys) and the
@@ -89,6 +89,7 @@ What the project is for and what you can do with it, in a few sentences.
 ### <Feature name>
 **Status:** built
 **Looks like:** library
+**Group:** Find a book
 **What you see:** what it does for the person using the project.
 **Where it lives:**
 - `path/from/main/folder.py`: its job in a few words
@@ -109,8 +110,11 @@ What you couldn't work out or didn't read.
 ````
 
 - A cooking feature also has `**Still to come:**`, just before `**Linked to:**`.
-- A planned feature has only `**Status:**`, `**Looks like:**`, `**What is planned:**` and `**Linked to:**`.
+- A planned feature has only `**Status:**`, `**Looks like:**`, `**Group:**`, `**What is planned:**` and `**Linked to:**`.
 - "Looks like" is the place that fits what the feature does.
+- "Group": features stand in groups on the map, two to six for the whole project, named by what the
+  owner does or gets there ("Plan the garden", not "Core" or "Utilities"). A new feature goes
+  into an existing group if one fits.
 - "Linked to" is always `needs ...; used by ...`, each side a list of exact feature names with commas,
   or `nothing`. So no commas in feature names. Put how they are linked in "What happens".
 - "Where it lives": one existing file or folder per line, only the ones that matter, no tests.

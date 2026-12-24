@@ -7,7 +7,7 @@ const pane=(r,x,y,w=4,h=4)=>{r(P.k,x-1,y-1,w+2,h+2);r('#ffe58a',x,y,w,h);r('#fff
 const door=(r,x,h=7,w=4)=>{r(P.k,x-1,-h-1,w+2,h+1);r(P.n,x,-h,w,h);r(P.y,x+w-1,-(h>>1))};
 const cottage=(r,x,w,h,roof,dark,rh=7)=>{r(P.c,x,-h,w,h);r(P.C,x,-h,w,2);tri(r,j=>j%3==2?dark:roof,x-2,-h,w+4,rh);r(P.k,x-2,-h+1,w+4,1)};
 const PLACES={
-town:['Home town','where everything starts',r=>{
+town:['Village square','where everything starts',r=>{
   cottage(r,-47,17,9,'#e0695a','#b84a40');door(r,-37);pane(r,-44,-6);
   cottage(r,-27,14,12,'#5d8fd8','#4470b4');door(r,-24);pane(r,-18,-8,3,4);
   r('#f3e3c3',-9,-22,18,22);r(P.C,-9,-22,18,2);tri(r,j=>j%3==2?'#33827a':'#4aa79a',-11,-22,22,9);r(P.k,-11,-21,22,1);r(P.k,0,-37,1,7);r(P.r,1,-37,6,3);
@@ -46,7 +46,7 @@ camp:['Camp','where your work waits for you',r=>{
 lighthouse:['Lighthouse','where the light changes',r=>{
   r('#98a2ad',-16,-3,32,3);r('#7f8ba1',-12,-5,8,2);cottage(r,5,13,7,'#5d8fd8','#4470b4',6);door(r,9,5,3);
   for(let j=0;j<26;j++){const w=6-Math.round(j*.08);r((j/6|0)%2?'#fff':P.r,-5-w,-3-j,2*w+1,1)}r(P.k,-6,-8,3,5);r(P.m,-13,-31,17,2);r('#ffe58a',-9,-37,9,6);r(P.k,-5,-37,1,6);tri(r,P.r,-11,-38,13,5)},
-  (c,x,b,t)=>{const day=(t/2600|0)%2;c.globalAlpha=.42;for(let i=0;i<18;i++){const h=2+i*.45;dot(c,'#fff2a8',day?x-10-i:x-1+i,b-35-h/2,1,h)}c.globalAlpha=1;
+  (c,x,b,t)=>{const day=(t/8000|0)%2;c.globalAlpha=.42;for(let i=0;i<18;i++){const h=2+i*.45;dot(c,'#fff2a8',day?x-10-i:x-1+i,b-35-h/2,1,h)}c.globalAlpha=1;
     if(day){for(let j=-3;j<=3;j++)dot(c,P.y,x-31-Math.round(Math.sqrt(10-j*j)),b-36+j,2*Math.round(Math.sqrt(10-j*j))+1,1);[[0,-6],[0,6],[-6,0],[6,0],[4,4],[-4,4],[4,-4],[-4,-4]].forEach(([i,j])=>dot(c,P.o,x-31+i,b-36+j))}
     else for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++)if(i*i+j*j<18&&(i-2.5)**2+(j+1)**2>11)dot(c,'#fffbe0',x+23+i,b-36+j)}],
 storehouse:['Locked storehouse','where the content is kept',r=>{

@@ -23,7 +23,7 @@ class WordsTest(unittest.TestCase):
         for text, statuses in ((BODY, ["built"]), (GUIDE, ["built"])):
             for status in statuses:
                 block = re.search(r"^### <.*?(?=^## |^```|^EOF)", text, re.S | re.M)[0]
-                self.assertEqual(re.findall(r"^\*\*(.+?):\*\*", block, re.M), story.LABELS[status])
+                self.assertEqual(re.findall(r"^\*\*(.+?):\*\*", block, re.M), story.GROUPED[status])
             for label in story.KNOWN:
                 self.assertIn(f"**{label}:**", text)
 

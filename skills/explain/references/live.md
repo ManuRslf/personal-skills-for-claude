@@ -2,23 +2,23 @@
 
 The map shows the user what is built, what you are building and what comes later. A program already
 sees every file you change. Tell it only what it can't see, in the same command as your other work,
-so that it costs no extra turn. No output means that it worked; don't check. Run it inside the project.
-`LIVE` below is `python3 <folder of this skill>/scripts/live.py`.
+so that it costs no extra turn. No output means that it worked; don't check.
+Run it inside the project. `LIVE` below is `python3 <folder of this skill>/scripts/live.py`.
 
 **A plan is agreed:** add its features in one command, each one after those it needs.
-`LIVE add "<Name>" <place> "<what it will do, in one sentence>" "<needs: Name, Name, or nothing>" && LIVE add ...`
-A feature is something the owner would name: a whole login, not its form and its table. Ideas don't
-count.
+`LIVE add "<Name>" <place> "<what it will do, in one sentence>" "<needs: Name, Name, or nothing>" "<Group>" && LIVE add ...`
+A feature is something the owner would name: a whole login, not its form and its table. Ideas don't count.
+A group says what the owner does or gets there ("Plan the garden", not "Core"); two to six in all, reused if one fits.
 
 **You start one:** `LIVE start "<Name>"`. Not on the map yet: `add` it first.
 
 **It works:** write its story, from what you already know. Don't open files again for this.
-
 ```
 LIVE write <<'EOF'
 ### <Name>
 **Status:** built
 **Looks like:** <place>
+**Group:** <group>
 **What you see:** what it does for the person using the project.
 **Where it lives:**
 - `path/from/main/folder.py`: its job in a few words
@@ -31,8 +31,8 @@ EOF
 ```
 
 - `needs` and `used by` take exact feature names, or write `nothing`. The other side is changed for you.
-- Only part of it is done: `cooking`, with `**Still to come:**` just before `**Linked to:**`.
-- A planned one has only `**Status:**`, `**Looks like:**`, `**What is planned:**` and `**Linked to:**`.
+- Only part of it is done: `cooking`, with `**Still to come:**` just before `**Linked to:**`. A planned one has only `**Status:**`,
+  `**Looks like:**`, `**Group:**`, `**What is planned:**` and `**Linked to:**`.
 - Your work made the story of another feature untrue: `LIVE show "<Other>"`, and send its corrected text in
   the same `write`. Gone from the code: `LIVE remove "<Name>"`.
 - A small change to a finished feature, without `start`: correct its story, or `LIVE same "<Name>"` if it is still true.
