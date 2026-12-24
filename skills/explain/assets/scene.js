@@ -3,7 +3,7 @@
 const wide = f => f.look == 'town' ? 92 : 64;
 const { wholeMap, closeUp } = (() => {
   const COL = 76, ROOF = 20, EDGE = 4, GAP = 10, LANE = 34;  // house with its plot, roof above the ground, length of a lane
-  const sizes = S => ({ row: ROOF + 41 + Math.ceil(70 / S), sign: Math.ceil(17 / S) });  // house with name, half a sign
+  const sizes = (S, label = 70) => ({ row: ROOF + 41 + Math.ceil(label / S), sign: Math.ceil(17 / S) });  // house with name, half a sign
   const zooms = low => Array.from({ length: (3 - low) * 4 + 1 }, (_, k) => 3 - k / 4);
   const sum = list => list.reduce((a, b) => a + b, 0);
 
@@ -89,11 +89,15 @@ const { wholeMap, closeUp } = (() => {
     }
   }
 
-  function closeUp(i, needs, helps, view) {
+  function closeUp(i, needs, helps, view, why) {  // why: the names have a reason under them, if there is room for it
+    const roomy = why && around(i, needs, helps, view, 104);
+    return roomy && roomy.fit >= 1 ? { ...roomy, why: true } : { ...around(i, needs, helps, view, 70), why: false };
+  }
+  function around(i, needs, helps, view, label) {
     const sides = [needs, helps.filter(k => !needs.includes(k))];
     let win;
     for (const S of zooms(1.5)) {
-      const size = sizes(S), [left, right] = sides.map(list => list.length ? list.map((_, k) => ({
+      const size = sizes(S, label), [left, right] = sides.map(list => list.length ? list.map((_, k) => ({
         cols: k + 1, w: Math.max((k + 1) * COL + 2 * EDGE, 96), h: size.sign + Math.ceil(list.length / (k + 1)) * size.row + EDGE,
       })) : [{ w: 64, h: 60 }]);
       win = null;
@@ -105,11 +109,11 @@ const { wholeMap, closeUp } = (() => {
       }
       if (win.fit >= 1) break;
     }
-    const { S, size, both, w, h, up } = win, x = EDGE + both[0].w + LANE + 32, spots = { [i]: [x, up - 26] };
+    const { S, size, both, w, h, up, fit } = win, x = EDGE + both[0].w + LANE + 32, spots = { [i]: [x, up - 26] };
     const boxes = both.map((b, k) => ({ x: k ? w - EDGE - b.w : EDGE, y: up - (b.h >> 1), w: b.w, h: b.h, kind: k ? 'helps' : 'needs', count: k ? helps.length : needs.length }));
     boxes.forEach((box, k) => fill(spots, sides[k], both[k].cols, box, size));
     const lanes = [{ kind: 'needs', from: [EDGE + boxes[0].w - 5, up], to: [x - 26, up] }, { kind: 'helps', from: [x + 26, up], to: [boxes[1].x + 5, up] }];
-    return { S, w, h, spots, boxes, lanes: lanes.filter((_, k) => sides[k].length) };
+    return { S, w, h, fit, spots, boxes, lanes: lanes.filter((_, k) => sides[k].length) };
   }
   return { wholeMap, closeUp };
 })();

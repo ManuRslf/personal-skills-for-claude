@@ -4,12 +4,17 @@ F.forEach(f => { f.base = f.st; f.files = []; f.changed = []; f.w = wide(f); });
 const needs = i => E.filter(e => e.a == i).map(e => e.b), helps = i => E.filter(e => e.b == i).map(e => e.a);
 const TOP = 60, LOW = 14, SIDE = 476, WIDE = 760, PAD = 24;
 const HUE = { needs: '#1f55c4', helps: '#b5267f', me: '#ffd21f' }, PALE = { needs: '#a5cdf3', helps: '#eac2df' };
-const TELL = { needs: 'is needed', helps: 'is helped', both: 'needed and helped' };  // what the house someone points at has to do with this one
-const stars = (() => {  // the features that many others need: at least a third of all, or the top three; never fewer than 3 others
-  const n = F.map((_, i) => helps(i).length), top = least => n.flatMap((k, i) => k >= Math.max(3, least) ? [i] : []);
-  const three = top(Math.min(real.length / 3, [...n].sort((a, b) => b - a)[2] || 0));
-  return three.length > 6 ? top(real.length / 3) : three;
-})(), star = i => stars.includes(i);
+const later = (i, k) => F[i].st == 'planned' || F[k].st == 'planned';
+const bond = (how, i, k) => how == 'both' ? 'needed and helped' : `${later(i, k) ? 'will be' : 'is'} ${how == 'needs' ? 'needed' : 'helped'}`;  // what house i, that someone points at, has to do with house k
+function reason(i, k) {  // in the close-up of house i: what house k gives to it or gets from it
+  const say = (verb, e) => e && e.why ? `${later(i, k) ? `will ${verb}` : verb + 's'} ${e.why}` : '';
+  return [say('give', E.find(e => e.a == i && e.b == k)), say('get', E.find(e => e.a == k && e.b == i))].filter(Boolean).join(' and ');
+}
+const stars = F.map((_, i) => i).filter(i => helps(i).length > 2).sort((a, b) => helps(b).length - helps(a).length).slice(0, 3), star = i => stars.includes(i);  // the three that help the most others
+function main(i) {  // the four links that stand out: the first of each side, then the strongest (page.py sorts them)
+  const all = E.filter(e => e.a == i || e.b == i), first = [all.find(e => e.a == i), all.find(e => e.b == i)].filter(Boolean);
+  return [...new Set([...first, ...all].map(e => e.a == i ? e.b : e.a))].slice(0, 4);
+}
 function linked(i) {  // {house: how house i is linked to it}
   const t = {};
   needs(i).forEach(k => t[k] = 'needs'); helps(i).forEach(k => t[k] = t[k] ? 'both' : 'helps');
@@ -19,10 +24,10 @@ function linked(i) {  // {house: how house i is linked to it}
 // ---- the parts that stand still
 const page = (w, h) => { const k = document.createElement('canvas'); k.width = w; k.height = h; return k.getContext('2d'); };
 let art = {};
-function ground(i, mark) {  // the plot of a house without its building; `mark` puts a colored ring around it
-  const key = i + (mark || ''), f = F[i];
+function ground(i, mark, thin) {  // the plot of a house without its building; `mark` puts a colored ring around it
+  const key = i + (mark || '') + (thin ? ' thin' : ''), f = F[i];
   if (art[key]) return art[key];
-  const draw = hue => { const c = page(f.w + 24, 64); plot(c, f.w / 2 + 12, 12, f.w, i == TOWN ? 'square' : f.st, i + 1, hue); return c.canvas; };
+  const draw = hue => { const c = page(f.w + 24, 64); plot(c, f.w / 2 + 12, 12, f.w, i == TOWN ? 'square' : f.st, i + 1, hue, thin); return c.canvas; };
   if (mark != 'both') return art[key] = draw(HUE[mark]);
   const c = page(f.w + 24, 64), w = f.w / 2 + 12;
   c.drawImage(draw(HUE.needs), 0, 0, w, 64, 0, 0, w, 64); c.drawImage(draw(HUE.helps), w, 0, w, 64, w, 0, w, 64);
@@ -90,7 +95,7 @@ function room() {
 function arrange(smooth) {  // everything gets its place; `smooth` lets the houses glide there
   const from = cur.map(p => ({ ...p })), me = hero && [(hero[0] - cam[0]) * S, (hero[1] - cam[1]) * S];
   whole = wholeMap(F, D.groups, { w: innerWidth, h: innerHeight - TOP - LOW });
-  near = open !== null && !F[open].place && !small() ? closeUp(open, needs(open), helps(open), { w: innerWidth - SIDE, h: innerHeight - TOP - LOW }) : null;
+  near = open !== null && !F[open].place && !small() ? closeUp(open, needs(open), helps(open), { w: innerWidth - SIDE, h: innerHeight - TOP - LOW }, E.some(e => e.why && (e.a == open || e.b == open))) : null;
   if (near && (near.w * near.S > innerWidth - SIDE || near.h * near.S > innerHeight - TOP - LOW)) near = null;  // no room: the lit map and the lists in the panel
   scene = near || whole; S = scene.S; walk = null;
   pan = begin && here == TOWN && whole.h * S > innerHeight - TOP - LOW ? Object.assign([0, 0], { start: 1 }) : null;  // a high map starts at the top
@@ -126,7 +131,7 @@ function letters() {  // a name that is too long for its label gets smaller lett
     const sizes = [[most, side], ...[0, 1, 2, 3, 4, 5].map(k => [most - k, 4]).filter(([px]) => px > 9)];
     const lines = ([px, pad]) => rows(F[i].name, px, (F[i].w + 10) * S - 12 - 2 * pad);  // 12: the frame, and a little to spare
     const [px, pad] = sizes.find(z => z[0] > 11 && lines(z) < 3) || sizes.find(z => lines(z) < 9) || [12, 4];
-    b.style.setProperty('--f', px + 'px'); b.style.setProperty('--p', pad + 'px');
+    b.style.setProperty('--f', px + 'px'); b.style.setProperty('--p', pad + 'px'); b.style.setProperty('--c', S < 2 || lines([px, pad]) < 3 ? 3 : 2);  // --c: lines for a reason
   });
 }
 function look(atOnce) {
@@ -173,7 +178,9 @@ function point(i) {  // the light goes out a little later, so that it doesn't fl
 }
 function shown() {  // the house whose links are lit on the whole map
   const me = near ? -1 : open !== null && !F[open].place ? open : over;
-  return me < 0 || F[me].place ? null : { me, how: linked(me) };
+  if (me < 0 || F[me].place) return null;
+  const how = linked(me), most = main(me);
+  return { me, how, weak: Object.keys(how).map(Number).filter(k => !most.includes(k)) };
 }
 function count() {
   $('#bar').replaceChildren(); $('#sum').textContent = Object.keys(KIND).map(s => {
@@ -186,11 +193,11 @@ function count() {
 function tell() {  // the names: their color, the small second line, and the sentence at the top
   const lit = shown(), how = lit ? lit.how : near ? linked(open) : {};
   $$('#names>button').forEach((b, i) => {
-    const f = F[i], extra = i == now ? 'Claude is working here' : f.changed.length ? 'changed' : i == TOWN ? 'village square' : star(i) && !near ? `★ helps ${helps(i).length} others` : '';
-    b.className = `house px ${f.st} ${how[i] || ''}${lit && lit.me == i ? ' me' : ''}${star(i) && !near ? ' star' : ''}`;
+    const f = F[i], weak = !!lit && lit.weak.includes(i), why = near && near.why && how[i] && i != now ? reason(open, i) : '', extra = i == now ? 'Claude is working here' : f.changed.length ? 'changed' : i == TOWN ? 'village square' : star(i) && !near ? `★ helps ${helps(i).length} others` : '';
+    b.className = `house px ${f.st} ${how[i] || ''}${weak ? ' weak' : ''}${lit && lit.me == i ? ' me' : ''}${star(i) && !near ? ' star' : ''}`;
     b.setAttribute('aria-pressed', i === open);
-    b.setAttribute('aria-label', `${f.name}${f.place ? '' : ', ' + f.st}, looks like a ${PLACES[f.look][0].toLowerCase()}${how[i] ? ', ' + TELL[how[i]] : star(i) ? `, helps ${helps(i).length} others` : ''}`);
-    $('em', b).textContent = lit && how[i] || how[i] == 'both' ? TELL[how[i]] : extra;
+    b.setAttribute('aria-label', `${f.name}${f.place ? '' : ', ' + f.st}, looks like a ${PLACES[f.look][0].toLowerCase()}${how[i] ? ', ' + (why || bond(how[i], lit ? lit.me : open, i)) : star(i) ? `, helps ${helps(i).length} others` : ''}`);
+    $('em', b).textContent = why || (lit && how[i] && !weak || near && how[i] == 'both' ? bond(how[i], lit ? lit.me : open, i) : extra);
   });
   const hud = $('#hud'), talk = !!lit && open === null && !small();
   if (talk && !hud.classList.contains('lit')) hud.style.minWidth = hud.offsetWidth + 'px'; else if (!talk) hud.style.minWidth = '';  // so that nothing next to it moves
@@ -198,7 +205,8 @@ function tell() {  // the names: their color, the small second line, and the sen
   if (lit) {
     say('');
     const key = (kind, n) => { const s = document.createElement('span'); s.className = 'key ' + kind; s.textContent = n ? `${kind} ${n}` : kind == 'needs' ? 'needs nothing' : 'nothing needs it'; return s; };
-    $('#line').replaceChildren(F[lit.me].name + ' ', key('needs', needs(lit.me).length), ' and ', key('helps', helps(lit.me).length));
+    const line = $('#line'); line.replaceChildren(F[lit.me].name + ' ', key('needs', needs(lit.me).length), ' and ', key('helps', helps(lit.me).length));
+    if (lit.weak.length && talk) { line.append(' (thick ring: the main ones)'); if (line.scrollWidth > line.clientWidth) line.lastChild.remove(); }
   }
 }
 function say(s) { $('#say').hidden = !s; if (s) $('#say p').textContent = s; }
@@ -319,9 +327,9 @@ function ask() { const s = document.createElement('script'); s.src = 'live.js?' 
 
 // ---- every frame
 const tmp = page(150, 116), grass = cx.createPattern(turf, 'repeat');
-function house(c, i, x, y, mark) {
+function house(c, i, x, y, mark, thin) {
   const f = F[i], w = f.look == 'town' ? -1 : -3, b = busy(i);
-  c.drawImage(ground(i, mark), x - f.w / 2 - 12, y - 12);
+  c.drawImage(ground(i, mark, thin), x - f.w / 2 - 12, y - 12);
   if (f.st == 'built' && f.look != 'town' && !b) put(c, TREE, x - f.w / 2 + 3, y + 6);
   place(c, f.look, KIND[f.st], x + (b ? 9 : w), y + (b ? 23 : 28));
   if (b) builder(c, x - 11, y + 37, T); else if (f.st != 'planned') alive(c, f.look, x + w, y + 28, T + i * 700);
@@ -345,9 +353,9 @@ function frame(time) {
   cur.forEach((p, i) => {
     const x = Math.round(p.x / S), y = Math.round(p.y / S);
     if (!p.a || x < -90 || x > cv.width + 90 || y < -70 || y > cv.height + 50) return;
-    const mark = lit && (lit.me == i ? 'me' : lit.how[i]);
-    if (p.a == 1) return house(c, i, x, y, mark);
-    tmp.clearRect(0, 0, 150, 116); house(tmp, i, 75, 46, mark);
+    const mark = lit && (lit.me == i ? 'me' : lit.how[i]), thin = !!mark && lit.weak.includes(i);
+    if (p.a == 1) return house(c, i, x, y, mark, thin);
+    tmp.clearRect(0, 0, 150, 116); house(tmp, i, 75, 46, mark, thin);
     c.globalAlpha = p.a; c.drawImage(tmp.canvas, x - 75, y - 46); c.globalAlpha = 1;
   });
   const e = move ? 1 - (1 - move.t) ** 3 : 1, me = move && move.me, to = [(hero[0] - cam[0]) * S, (hero[1] - cam[1]) * S], [hx, hy] = me ? [0, 1].map(k => me[k] + (to[k] - me[k]) * e) : to;

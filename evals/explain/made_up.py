@@ -50,6 +50,9 @@ Weekly letter | postoffice | an email on Sunday with the work of the coming week
 """.strip().splitlines()]
 GROUPS = ["Plan the garden", "Day by day", "Look things up and learn", "Together with others", "Around the app",
           "Saved", "Things for the shed and the house", "Extras"]
+REASONS = ["the place of every bed", "the plants to choose from", "what there is to do this week", "the beds that are dry", "the address of a friend",
+           "rain and frost for the week", "what went wrong last year", "the evenings that are too cold", "what is missing", "the price of last year",
+           "how to do it step by step", "the plants that don't get on", "who is asking", "the newest picture of each bed, or the last one that was not too dark"]
 HUBS = [0, 1, 2, 5]  # in the shape "hub", almost everything needs these
 
 
@@ -70,10 +73,10 @@ def hub_links(features=14, count=45):
     return pairs[:count]
 
 
-def feature_text(i, links, group, dice):
+def feature_text(i, links, group, dice, why):
     name, looks, sentence = FEATURES[i]
     file = f"garden/{'_'.join(name.lower().split()[:2])}.py"
-    needs, used_by = [FEATURES[b][0] for a, b in links if a == i], [FEATURES[a][0] for a, b in links if b == i]
+    needs, used_by = [FEATURES[b][0] + (f" ({REASONS[b]})" if why and b < len(REASONS) else "") for a, b in links if a == i], [FEATURES[a][0] for a, b in links if b == i]
     linked = "; ".join([f"needs {', '.join(needs)}"] * bool(needs) + [f"used by {', '.join(used_by)}"] * bool(used_by))
     lines = [f"### {name}", f"**Status:** {status(i)}", f"**Looks like:** {looks}"] + [f"**Group:** {group}"] * bool(group)
     if status(i) == "planned":
@@ -89,9 +92,9 @@ def feature_text(i, links, group, dice):
     return "\n".join([*lines, f"**Linked to:** {linked or 'nothing'}"])
 
 
-def story_text(features, links, groups=None, tests=True, seed=1):
+def story_text(features, links, groups=None, tests=True, seed=1, why=False):
     """A complete story. `links`: how many, or [(a, b)] with 'a needs b' as numbers of features.
-    `groups`: how many, or their names; None writes no Group lines."""
+    `groups`: how many, or their names; None writes no Group lines. `why`: the links say what they bring."""
     if features > len(FEATURES):
         raise ValueError(f"there are only {len(FEATURES)} made-up features")
     dice = random.Random(seed)
@@ -101,7 +104,7 @@ def story_text(features, links, groups=None, tests=True, seed=1):
     parts = ["# Garden planner, explained",
              "## In short\nPlan your garden on a map, and see every day what there is to do. It is a website for "
              "people with a garden, a balcony or a few pots.",
-             "## Features", *[feature_text(i, links, mine[i], dice) for i in range(features)],
+             "## Features", *[feature_text(i, links, mine[i], dice, why) for i in range(features)],
              "## Shared pieces\n- `garden/saved/`: everything you save, one file per garden.",
              "## Everything else\n" + "- **Tests:** we test cases such as an empty garden, a wrong password or a "
              "week without weather.\n" * tests + "- **Start:** `garden/start.py` opens the website.",
@@ -122,10 +125,10 @@ SHAPES = {
     "none": lambda: story_text(0, 0, tests=False),
     "one": lambda: story_text(1, 0, groups=1),
     "five": lambda: story_text(5, 5, groups=2),
-    "hub": lambda: story_text(14, hub_links(), groups=4),
+    "hub": lambda: story_text(14, hub_links(), groups=4, why=True),
     "hub-old": lambda: story_text(14, hub_links()),
-    "long": lambda: long_words(story_text(14, hub_links(), groups=4)),
-    "thirty": lambda: story_text(30, 70, groups=6),
+    "long": lambda: long_words(story_text(14, hub_links(), groups=4, why=True)),
+    "thirty": lambda: story_text(30, 70, groups=6, why=True),
 }
 
 

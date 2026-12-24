@@ -1,12 +1,13 @@
 """Keeps the map of a project up to date. Claude Code tells it about changes by itself, through hook.py; Claude types these:
 
 answer yes ["what it is for"]|no  remember whether the map is live in this project
-add NAME PLACE SENTENCE [NEEDS] [GROUP]   a planned feature; NEEDS is "A, B" or "nothing"
+add NAME PLACE SENTENCE [NEEDS] [GROUP]   a planned feature; NEEDS is "A (what it gets from A), B" or "nothing"
 start NAME                        work on this feature begins
 write                             new text for features ("### Name ...") or sections ("## Name ..."), from standard input
 same NAME...                      these features changed, but their text is still true
 looks NAME=PLACE...               what features look like on the map
 groups "GROUP: NAME, NAME"...     which group of the map features are in
+links "NAME: A (what it gets from A), B (...)"...   why features are linked, the most important first
 tests SENTENCE                    what the tests check, in general terms
 remove NAME                       this feature is gone
 changed                           what changed since the text was written
@@ -194,6 +195,12 @@ class Map:
         if name not in names:
             raise Problem(f"No such feature: {name}. There are: {', '.join(names) or 'none'}.")
         return name
+
+    def needed(self, text):
+        """'Search (the books), Basket' -> {'Search': 'the books', 'Basket': ''}"""
+        import story
+        found, _ = story.parse_links(f"needs {text}" if text.strip() else "nothing", [f["name"] for f in self.features]) or ({}, {})
+        return {self.known_name(name): why for name, why in found.items() if name.lower() not in ("-", "none", "nothing")}
 
     # ----- which files changed
 
@@ -457,6 +464,23 @@ def ungrouped(m):
             *([f"Groups there are (use one if it fits): {', '.join(there)}"] if there else [])] if without else []
 
 
+def unexplained(m):
+    """What to do when the links of an older story don't say why; its own text is enough to answer."""
+    import story
+    parsed = story.parse(m.text())
+    links, why = story.edges(parsed), story.reasons(parsed)
+    if len(why) * 2 >= len(links):  # it was asked before, or done from the start
+        return []
+    lines = [f'Say why features are linked: {command("links")} "<Name>: <Needed name> (<what it gets from it>), <Needed name> (...)" "<Name>: ..."',
+             'Most important first. A reason is 2 to 6 everyday words that fit after "gets" ("the books to choose from"), in the '
+             "language of the story. Take it from the steps below, without opening code; leave out a link that they don't explain."]
+    for feature in parsed["features"]:
+        needs = [b for a, b in links if a == feature["name"] and (a, b) not in why]
+        if needs:
+            lines += [f"{feature['name']} needs {', '.join(needs)}", *(feature["parts"].get("What happens") or feature["parts"].get("What is planned", []))]
+    return lines
+
+
 def begin(folder):
     main, top, _ = folders(folder)
     if main in (Path.home(), Path(main.anchor)):
@@ -474,11 +498,11 @@ def begin(folder):
                  and os.lstat(top / p).st_mtime > m.state["written"]] if m.state["written"] else []
         lines += [f"documents changed: {', '.join(plans)}"] if plans else []
         lines += [m.state["problem"]] if m.state["problem"] else []
-        place, group = places(m), ungrouped(m)
-        both = ["Run both commands in one, joined with &&."] if place and group else []
+        asked = [lines for lines in (places(m), ungrouped(m), unexplained(m)) if lines]
+        together = ["Run these commands as one, joined with &&."] if len(asked) > 1 else []
         m.state["begun"] = time.time()
     return "\n".join([f"Later run. The story is {story_file}, written {f'from commit {commit}' if commit else 'without git'}.",
-                      *(lines or ["Nothing changed since."]), *place, *group, *both])
+                      *(lines or ["Nothing changed since."]), *together, *sum(asked, [])])
 
 
 def show(path):
@@ -657,7 +681,7 @@ def run(name, args):
         if name in ("start", "write", "same"):
             m.scan(move=True)  # what was changed just before, in the same shell command
         if name == "add":
-            needs = [m.known_name(n.strip()) for n in (args[3] if len(args) > 3 else "").split(",") if n.strip().lower() not in ("", "-", "none", "nothing")]
+            needs = m.needed(args[3] if len(args) > 3 else "")
             m.change(story.add_planned(m.text(), *args[:3], needs, *args[4:5]))
         elif name == "start":
             m.state["started"].setdefault(m.known_name(*args), {"at": time.time(), "by": os.environ.get("CLAUDE_CODE_SESSION_ID", ""), "files": []})
@@ -679,6 +703,15 @@ def run(name, args):
                     raise Problem(f'Nothing was changed. Write each group as "<Group>: <Name>, <Name>", not {word!r}.')
                 wanted.update({m.known_name(n): group for n in names})
             m.draw(story.set_groups(m.text(), wanted))
+        elif name == "links":
+            wanted = {}
+            for word in args or [""]:
+                feature = max((f["name"] for f in m.features if word.startswith(f["name"] + ":")), key=len, default="")
+                why = m.needed(word[len(feature) + 1:]) if feature else {}
+                if not why or not all(why.values()):
+                    raise Problem(f'Nothing was changed. Write each feature as "<Name>: <Needed name> (<what it gets from it>), ...", not {word!r}.')
+                wanted[feature] = why
+            m.draw(story.set_reasons(m.text(), wanted))
         elif name == "tests":
             m.change(story.set_tests(m.text(), " ".join(args)))
         elif name == "remove":

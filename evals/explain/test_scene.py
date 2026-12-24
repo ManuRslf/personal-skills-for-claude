@@ -282,6 +282,23 @@ class CloseUpTest(Checks):
             self.assertGreaterEqual(x - 32 - left["x"] - left["w"], 24)
             self.assertGreaterEqual(right["x"] - x - 32, 24)
 
+    def test_room_for_reasons_under_the_names(self):
+        """With reasons each house keeps 104 screen pixels free for its label; if that doesn't fit, 70 as before."""
+        cases = [("closeUp", 7, needs, helps, {"w": w, "h": h}, True) for w, h in CLOSE
+                 for needs, helps in (([1], [2]), ([1, 2], [3, 4, 5, 6]), ([1, 2], list(range(8, 18))), (list(range(8, 28)), list(range(30, 45))))]
+        made = [m["out"] for m in node(cases)]
+        plain = [m["out"] for m in node([c[:-1] for c in cases])]
+        self.assertEqual([m["why"] for m in made], [True, True, True, False, True, True, False, False])
+        for case, o, old in zip(cases, made, plain):
+            if not o["why"]:
+                self.assertEqual({**o, "why": 0}, {**old, "why": 0})
+                continue
+            spots, s = list(o["spots"].values()), o["S"]
+            self.assertTrue(o["w"] * s <= case[4]["w"] and o["h"] * s <= case[4]["h"])
+            for (x, y), (u, v) in combinations(spots, 2):
+                self.assertTrue(abs(x - u) >= 76 or abs(y - v) >= 61 + 104 / s, (spots, s))
+            self.assertTrue(all((o["h"] - y - 41) * s >= 104 for _, y in spots))
+
     def test_zoom(self):
         for i, needs, helps, view, o, spots in self.each():
             self.zoom(o["S"], 1.5)

@@ -27,6 +27,16 @@ class WordsTest(unittest.TestCase):
             for label in story.KNOWN:
                 self.assertIn(f"**{label}:**", text)
 
+    def test_links_with_reasons_can_be_read(self):
+        for text in (BODY, GUIDE):
+            line = re.search(r"^\*\*Linked to:\*\* (needs .+)", text, re.M)[1]
+            needs, used_by = story.parse_links(line)
+            self.assertEqual((list(needs), list(used_by)), (["A", "B"], ["C"]))
+            self.assertTrue(all(needs.values()), line)
+            example = re.search(r"`(needs Search \(.+?\))`", text)[1]
+            self.assertEqual(story.parse_links(example), ({"Search": "the books to choose from"}, {}))
+        self.assertIn('"<needs: Name (what it gets from it), Name (...), or nothing>"', GUIDE)
+
     def test_sections_agree(self):
         block = re.search(r"````markdown\n(.*?)````", BODY, re.S)[1]
         self.assertEqual(re.findall(r"^## (.+)", block, re.M), story.SECTIONS)

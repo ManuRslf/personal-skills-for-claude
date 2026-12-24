@@ -62,16 +62,38 @@ def _spans(lines):
     return spans
 
 
-def parse_links(text):
-    """'needs A, B; used by C' -> (['A', 'B'], ['C']); None when the wording is another one."""
-    text, sides = text.strip().rstrip("."), {"needs": [], "used by": []}
-    if text == "nothing":
-        return [], []
-    for part in text.split(";"):
+def _cut(text, mark):
+    """Split at this mark, but not inside parentheses."""
+    parts, depth = [""], 0
+    for letter in text:
+        depth = max(0, depth + (letter == "(") - (letter == ")"))
+        if letter == mark and not depth:
+            parts.append("")
+        else:
+            parts[-1] += letter
+    return text.split(mark) if depth else parts
+
+
+def _with_reason(item, names):
+    """'Search (the books to choose from)' -> ('Search', 'the books to choose from'); a name may end in parentheses itself."""
+    item, depth = item.strip(), 0
+    if item not in names and item.endswith(")"):
+        for at in range(len(item) - 1, 0, -1):
+            depth += (item[at] == ")") - (item[at] == "(")
+            if not depth:
+                return item[:at].strip(), item[at + 1:-1].strip()
+    return item, ""
+
+
+def parse_links(text, names=()):
+    """'needs A (what it gets), B; used by C' -> ({'A': 'what it gets', 'B': ''}, {'C': ''}); None when the wording is another one."""
+    text, sides = text.strip().rstrip("."), {"needs": {}, "used by": {}}
+    for part in _cut(text, ";") if text != "nothing" else []:
         match = re.fullmatch(r"\s*(needs|used by) (.+)", part)
         if not match:
             return None
-        sides[match[1]] += [n.strip() for n in match[2].split(",") if n.strip() not in ("", "nothing")]
+        found = [_with_reason(item, names) for item in _cut(match[2], ",")]
+        sides[match[1]].update((name, why) for name, why in found if name not in ("", "nothing"))
     return sides["needs"], sides["used by"]
 
 
@@ -93,18 +115,21 @@ def _labels(lines):
     return found
 
 
-def parse_feature(name, lines):
+def parse_feature(name, lines, names=()):
     found, parts = _labels(lines), {}
     labels = [label for _, label, _ in found]
     for (number, label, rest), end in zip(found, [n for n, _, _ in found[1:]] + [len(lines)]):
         parts[label] = _trim([rest] * bool(rest) + lines[number + 1:end])
     first = {label: (parts.get(label) or [""])[0].strip() for label in ("Status", "Looks like", "Group", "Linked to")}
-    links = parse_links(first["Linked to"]) if "Linked to" in parts else ([], [])
+    links, below = parse_links(first["Linked to"], names) if "Linked to" in parts else ({}, {}), parts.get("Linked to", [])[1:2]
+    if below and below[0].strip() and (first["Linked to"].endswith((",", ";")) or first["Linked to"].count("(") > first["Linked to"].count(")")):
+        links = None  # it goes on below, and what stands there would be lost
+    needs, used_by = links or ({}, {})
     paths = [path for line in parts.get("Where it lives", []) if line.lstrip().startswith("- ")
              for path in re.findall(r"`([^`]+)`", re.split(r":\s", line, maxsplit=1)[0])]
     return {"name": name, "status": first["Status"], "looks": first["Looks like"], "group": first["Group"],
             "labels": labels, "parts": parts,
-            "paths": paths, "needs": links[0] if links else [], "used_by": links[1] if links else [],
+            "paths": paths, "needs": list(needs), "used_by": list(used_by), "why": {"needs": needs, "used_by": used_by},
             "links_ok": links is not None}
 
 
@@ -112,24 +137,32 @@ def parse(text):
     body, _, commit, signed = _split(text)
     lines = body.splitlines()
     title = re.search(r"^# (.+?)(?:, explained)?\s*$", body, re.M)
-    sections, features = {}, []
+    sections, features, names = {}, [], _feature_spans(lines)
     for name, level, start, end in _spans(lines):
         if level == 2:
             sections[name] = _trim(lines[start + 1:end])
         else:
-            features.append(parse_feature(name, lines[start + 1:end]))
+            features.append(parse_feature(name, lines[start + 1:end], names))
     return {"project": title[1] if title else "", "sections": sections, "features": features,
             "commit": commit, "signed": signed}
 
 
 def edges(story):
-    """(a, b) for every 'a needs b', whichever side says it."""
-    names, found = [f["name"] for f in story["features"]], []
-    for feature in story["features"]:
-        me = feature["name"]
-        found += [(me, other) for other in feature["needs"]] + [(other, me) for other in feature["used_by"]]
+    """(a, b) for every 'a needs b', whichever side says it. The strongest first: 'needs' lists the most important one
+    first, and a feature that needs few others depends more on each of them."""
+    names, own = [f["name"] for f in story["features"]], {f["name"]: f["needs"] for f in story["features"]}
+    found = [(a, b) for a in names for b in own[a]] + [(a, f["name"]) for f in story["features"] for a in f["used_by"]]
     known = [(a, b) for a, b in dict.fromkeys(found) if a in names and b in names and a != b]
-    return sorted(known, key=lambda e: (names.index(e[0]), names.index(e[1])))
+    needed = [a for a, _ in known]
+    return sorted(known, key=lambda e: (own[e[0]].index(e[1]) if e[1] in own[e[0]] else len(own[e[0]]), needed.count(e[0]),
+                                        names.index(e[0]), names.index(e[1])))
+
+
+def reasons(story):
+    """{(a, b): what a gets from b}, for the links that say so."""
+    why = {f["name"]: f["why"] for f in story["features"]}
+    found = {(a, b): why[a]["needs"].get(b) or why[b]["used_by"].get(a) for a, b in edges(story)}
+    return {link: reason for link, reason in found.items() if reason}
 
 
 def _same(group):
@@ -211,7 +244,7 @@ def feature_problems(feature, project, names):
             problems.append(f"{name}: no file under Where it lives")
         problems += [f"{name}{MISSING}{p}" for p in feature["paths"] if not exists(project, p)]
     if not feature["links_ok"]:
-        problems.append(f"{name}: Linked to is not 'needs ...; used by ...'")
+        problems.append(f"{name}: Linked to is not 'needs ...; used by ...' on one line")
     problems += [f"{name}: linked to an unknown feature: {n}"
                  for n in feature["needs"] + feature["used_by"] if n not in names]
     if re.search(r"\btests?\b", name, re.I):
@@ -250,7 +283,9 @@ def check_name(name):
 
 
 def _links(needs, used_by):
-    sides = [f"needs {', '.join(needs)}"] * bool(needs) + [f"used by {', '.join(used_by)}"] * bool(used_by)
+    """The 'Linked to' line of two {name: reason or ''}."""
+    needs, used_by = [", ".join(f"{name} ({why})" if why else name for name, why in side.items()) for side in (needs, used_by)]
+    sides = [f"needs {needs}"] * bool(needs) + [f"used by {used_by}"] * bool(used_by)
     return "; ".join(sides) or "nothing"
 
 
@@ -290,9 +325,10 @@ def _agree(lines, me, needs, used_by):
             continue
         sides = {}
         for side, listed in (("needs", other["name"] in used_by), ("used_by", other["name"] in needs)):
-            names = [n for n in other[side] if n != me or listed]
-            sides[side] = names + [me] * (listed and me not in names)
-        if (sides["needs"], sides["used_by"]) != (other["needs"], other["used_by"]):
+            sides[side] = {n: why for n, why in other["why"][side].items() if n != me or listed}
+            if listed:
+                sides[side].setdefault(me, "")
+        if sides != other["why"]:
             _set_label(lines, other["name"], "Linked to", _links(sides["needs"], sides["used_by"]), "What is planned")
 
 
@@ -306,13 +342,14 @@ def set_feature(text, section):
     head = re.match(r"### (.+)", new[0]) if new else None
     if not head:
         raise ValueError("the first line must be '### <feature name>'")
-    feature = parse_feature(check_name(head[1]), new[1:])
     body, tail, _, _ = _split(text)
     lines = body.splitlines()
     spans = _feature_spans(lines)
+    feature, had = parse_feature(check_name(head[1]), new[1:], spans), {}
     if feature["name"] in spans:
         start, end = spans[feature["name"]]
-        group = parse_feature(feature["name"], lines[start + 1:end])["group"]
+        old = parse_feature(feature["name"], lines[start + 1:end], spans)
+        group, had = old["group"], old["why"]["needs"]
         if group and "Group" not in feature["labels"]:  # a changed text keeps the group it had
             _add_label(new, 0, len(new), f"**Group:** {group}", ("Looks like", "Status"))
     else:
@@ -325,6 +362,9 @@ def set_feature(text, section):
         new = ["", *new]
     lines[start:end] = [*new, ""]
     if feature["links_ok"]:
+        needs = {name: why or had.get(name, "") for name, why in feature["why"]["needs"].items()}
+        if needs != feature["why"]["needs"]:  # and the reasons of the links it still has
+            _set_label(lines, feature["name"], "Linked to", _links(needs, feature["why"]["used_by"]))
         _agree(lines, feature["name"], feature["needs"], feature["used_by"])
     return _join(lines, tail)
 
@@ -371,6 +411,7 @@ def remove_feature(text, name):
 
 
 def add_planned(text, name, looks, sentence, needs, group=""):
+    """`needs`: {name: what it gets from it, or ''}"""
     name = check_name(name)
     if name in [f["name"] for f in parse(text)["features"]]:
         return text
@@ -379,7 +420,7 @@ def add_planned(text, name, looks, sentence, needs, group=""):
     group = " ".join(group.split())
     return set_feature(text, f"### {name}\n**Status:** planned\n**Looks like:** {looks}\n"
                              + (f"**Group:** {group}\n" if group else "") +
-                             f"**What is planned:** {' '.join(sentence.split())}\n**Linked to:** {_links(needs, [])}")
+                             f"**What is planned:** {' '.join(sentence.split())}\n**Linked to:** {_links(needs, {})}")
 
 
 def set_looks(text, places):
@@ -404,6 +445,22 @@ def set_groups(text, wanted):
         if name not in _feature_spans(lines):
             raise ValueError(f"no such feature: {name}. There are: {', '.join(_feature_spans(lines)) or 'none'}")
         _set_label(lines, name, "Group", " ".join(group.split()), "Looks like", "Status")
+    return _join(lines, tail)
+
+
+def set_reasons(text, wanted):
+    """{feature: {feature it needs: what it gets from it}}, the most important first; all of them, or a ValueError and none."""
+    body, tail, _, _ = _split(text)
+    lines = body.splitlines()
+    parsed = parse(text)
+    features, links, known = {f["name"]: f for f in parsed["features"]}, edges(parsed), reasons(parsed)
+    for name, why in wanted.items():
+        needs = {b: known.get((name, b), "") for a, b in links if a == name}
+        for other in why:
+            if other not in needs:
+                raise ValueError(f"{name} doesn't need {other}. It needs: {', '.join(needs) or 'nothing'}")
+        _set_label(lines, name, "Linked to", _links({**why, **{b: r for b, r in needs.items() if b not in why}}, features[name]["why"]["used_by"]),
+                   "What is planned")
     return _join(lines, tail)
 
 

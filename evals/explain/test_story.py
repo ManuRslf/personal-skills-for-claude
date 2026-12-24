@@ -161,7 +161,7 @@ class StoryTest(unittest.TestCase):
         self.assertEqual(out, GOOD)
 
     def test_add_planned(self):
-        out = story.add_planned(GOOD, "Dark mode", "lighthouse", "a dark look for the evening.", ["Search"])
+        out = story.add_planned(GOOD, "Dark mode", "lighthouse", "a dark look for the evening.", {"Search": ""})
         added = story.parse(out)["features"][-1]
         self.assertEqual(added["labels"], ["Status", "Looks like", "What is planned", "Linked to"])
         self.assertEqual((added["name"], added["status"], added["needs"]), ("Dark mode", "planned", ["Search"]))
@@ -301,7 +301,7 @@ class StoryTest(unittest.TestCase):
         self.assertEqual(self.problems(out), [])
 
     def test_add_planned_with_a_group(self):
-        out = story.add_planned(GOOD, "Dark mode", "lighthouse", "dark.", [], "Feel  at home")
+        out = story.add_planned(GOOD, "Dark mode", "lighthouse", "dark.", {}, "Feel  at home")
         added = story.parse(out)["features"][-1]
         self.assertEqual(added["labels"], ["Status", "Looks like", "Group", "What is planned", "Linked to"])
         self.assertEqual(added["group"], "Feel at home")
@@ -331,13 +331,96 @@ class StoryTest(unittest.TestCase):
         text = story.sign(story.skeleton("shop", "A small shop."), None)
         self.assertEqual(self.problems(text), [])
         self.assertEqual(story.parse(text)["sections"]["In short"], ["A small shop."])
-        self.assertEqual(self.problems(story.add_planned(text, "Basket", "house", "x", [])), [])
+        self.assertEqual(self.problems(story.add_planned(text, "Basket", "house", "x", {})), [])
 
     def test_sign_replaces_the_line_and_keeps_notes(self):
         out = story.sign(GOOD + "\nMy note.\n", "def5678", "2027-01-02")
         self.assertEqual(out, GOOD.replace("2026-12-22 from commit abc1234", "2027-01-02 from commit def5678") + "\nMy note.\n")
         unsigned = GOOD.split("\n---\n")[0]
         self.assertTrue(story.sign(unsigned, None, "2027-01-02").endswith("\n---\nWritten by /explain on 2027-01-02 without git.\n"))
+
+
+WHY = GOOD.replace("needs Search; used by Gift cards", "needs Search (the thing you picked, with its price); used by Gift cards")
+WHY = WHY.replace("**Linked to:** needs Basket", "**Linked to:** needs Basket (the total (in euros); no names), Search")
+
+
+class ReasonTest(unittest.TestCase):
+    """Why two features are linked: 'needs Search (the books to choose from)'."""
+
+    def features(self, text):
+        return {f["name"]: f for f in story.parse(text)["features"]}
+
+    def test_a_link_can_say_what_it_brings(self):
+        found = self.features(WHY)
+        self.assertEqual((found["Basket"]["needs"], found["Basket"]["used_by"]), (["Search"], ["Gift cards"]))
+        self.assertEqual(found["Basket"]["why"]["needs"], {"Search": "the thing you picked, with its price"})
+        self.assertEqual(found["Gift cards"]["why"]["needs"], {"Basket": "the total (in euros); no names", "Search": ""})
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual([p for p in story.problems(WHY, folder) if story.MISSING not in p], [])
+
+    def test_a_reason_counts_from_either_side(self):
+        text = GOOD.replace("used by Gift cards", "used by Gift cards (the total)")
+        self.assertEqual(story.reasons(story.parse(text)), {("Gift cards", "Basket"): "the total"})
+        self.assertEqual(story.reasons(story.parse(WHY))["Basket", "Search"], "the thing you picked, with its price")
+        self.assertEqual(story.reasons(story.parse(GOOD)), {})
+
+    def test_a_name_may_have_parentheses_itself(self):
+        text = WHY.replace("### Search", "### Search (new)").replace("needs Search (the thing", "needs Search (new) (the thing")
+        text = text.replace("no names), Search", "no names), Search (new)")
+        found = self.features(text)
+        self.assertEqual(found["Basket"]["why"]["needs"], {"Search (new)": "the thing you picked, with its price"})
+        self.assertEqual(found["Gift cards"]["needs"], ["Basket", "Search (new)"])
+
+    def test_names_with_an_odd_parenthesis_still_work(self):
+        text = GOOD.replace("### Search", "### Search :(").replace("needs Search;", "needs Search :(;")
+        self.assertEqual(self.features(text)["Basket"]["needs"], ["Search :("])
+        self.assertEqual(self.features(text)["Basket"]["used_by"], ["Gift cards"])
+
+    def test_a_line_that_goes_on_below_is_a_problem_and_not_a_lost_link(self):
+        for wrapped in ("needs Search (the thing\nyou picked); used by Gift cards", "needs Search,\nGift cards", "needs Search;\nused by Gift cards"):
+            text = GOOD.replace("needs Search; used by Gift cards", wrapped)
+            self.assertIn("Basket: Linked to is not 'needs ...; used by ...' on one line", story.problems(text, "/nowhere"))
+        note = GOOD.replace("needs Search; used by Gift cards", "needs Search; used by Gift cards\nMy own note, for later")
+        self.assertNotIn("Linked to is not", str(story.problems(note, "/nowhere")))
+
+    def test_the_most_important_links_come_first(self):
+        links = story.edges(made(("A", "", "C, B"), ("B", "", ""), ("C", "", "B"), ("D", "", "B, C, A")))
+        self.assertEqual(links, [("C", "B"), ("A", "C"), ("D", "B"), ("A", "B"), ("D", "C"), ("D", "A")])
+
+    def test_a_changed_neighbor_keeps_its_reasons(self):
+        out = story.set_feature(WHY, section(WHY, "Search").replace("used by Basket", "used by Basket, Gift cards; needs Gift cards (a code)"))
+        found = self.features(out)
+        self.assertEqual(found["Basket"]["why"]["needs"], {"Search": "the thing you picked, with its price"})
+        self.assertEqual(found["Gift cards"]["why"]["needs"], {"Basket": "the total (in euros); no names", "Search": ""})
+        self.assertEqual(found["Gift cards"]["used_by"], ["Search"])
+        self.assertEqual(self.features(story.remove_feature(WHY, "Search"))["Gift cards"]["why"]["needs"], {"Basket": "the total (in euros); no names"})
+
+    def test_a_new_text_without_reasons_keeps_the_ones_it_had(self):
+        plain = section(GOOD, "Gift cards").replace("needs Basket", "needs Search, Basket").replace("someone else", "a friend")
+        found = self.features(story.set_feature(WHY, plain))["Gift cards"]
+        self.assertEqual(list(found["why"]["needs"].items()), [("Search", ""), ("Basket", "the total (in euros); no names")])
+        self.assertEqual(found["parts"]["What is planned"], ["buy a card for a friend."])
+        other = section(GOOD, "Gift cards").replace("needs Basket", "needs Basket (what to pay)")
+        self.assertEqual(self.features(story.set_feature(WHY, other))["Gift cards"]["why"]["needs"], {"Basket": "what to pay"})
+
+    def test_set_reasons_orders_the_links_and_keeps_the_others(self):
+        out = story.set_reasons(WHY, {"Gift cards": {"Search": "the name of the thing"}, "Basket": {"Search": "the price"}})
+        found = self.features(out)
+        self.assertEqual(list(found["Gift cards"]["why"]["needs"].items()), [("Search", "the name of the thing"), ("Basket", "the total (in euros); no names")])
+        self.assertEqual((found["Basket"]["why"]["needs"], found["Basket"]["used_by"]), ({"Search": "the price"}, ["Gift cards"]))
+        for wrong in ({"Search": {"Basket": "x"}}, {"Castle": {"Search": "x"}}, {"Basket": {"Castle": "x"}}):
+            with self.assertRaises(ValueError):
+                story.set_reasons(WHY, wrong)
+
+    def test_a_link_known_only_from_the_other_side_can_get_a_reason(self):
+        text = GOOD.replace("**Linked to:** needs Basket", "**Linked to:** nothing")
+        out = story.set_reasons(text, {"Gift cards": {"Basket": "the total"}})
+        self.assertEqual(story.reasons(story.parse(out)), {("Gift cards", "Basket"): "the total"})
+
+    def test_a_planned_feature_can_say_why(self):
+        out = story.add_planned(GOOD, "Dark mode", "lighthouse", "dark colors", {"Search": "the box, to color it"})
+        self.assertIn("**Linked to:** needs Search (the box, to color it)\n", out)
+        self.assertEqual(self.features(out)["Search"]["used_by"], ["Basket", "Dark mode"])
 
 
 if __name__ == "__main__":

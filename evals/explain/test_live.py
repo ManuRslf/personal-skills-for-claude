@@ -384,6 +384,49 @@ class LiveTest(unittest.TestCase):
             self.assertIn(part, out)
         self.assertLess(out.index(" looks "), out.index(" groups "))
 
+    def test_begin_asks_why_features_are_linked(self):
+        self.with_story()
+        self.live("done")
+        self.live("groups", "All: Search, Basket, Gift cards")
+        out = self.live("begin")
+        for part in (f'{LIVE} links "<Name>: <Needed name> (<what it gets from it>), <Needed name> (...)"', "Most important first",
+                     "Basket needs Search\n1. You pick a thing", "Gift cards needs Basket\nbuy a card for someone else."):
+            self.assertIn(part, out)
+        self.assertNotIn("Search needs", out)
+        self.assertNotIn(" groups ", out)
+        self.live("links", "Basket: Search (the thing, with its price)")
+        self.assertIn("**Linked to:** needs Search (the thing, with its price); used by Gift cards\n", self.story())
+        self.assertNotIn(" links ", self.live("begin"))  # most have one; it is not asked again for the rest
+
+    def test_begin_asks_for_groups_and_links_in_one_go(self):
+        self.with_story()
+        self.live("done")
+        out = self.live("begin")
+        self.assertLess(out.index(" groups "), out.index(" links "))
+        self.assertIn("&&", out)
+
+    def test_one_wrong_word_in_links_changes_nothing(self):
+        self.with_story()
+        before = self.story()
+        for wrong in ("Basket", "Castle: Search (x)", "Basket: Gift cards (x)", "Basket: ", "Basket: Search"):
+            self.assertTrue(self.live("links", "Gift cards: Basket (the total)", wrong, code=1).strip(), wrong)
+            self.assertEqual(self.story(), before)
+        self.live("links", code=1)
+
+    def test_links_keeps_the_marks_of_changed_files(self):
+        self.with_story()
+        self.live("done")
+        self.live("answer", "yes")
+        self.edit("app/search.py")
+        self.live("links", "Basket: Search (the thing)")
+        self.assertEqual(self.said()["changed"], {"Search": ["app/search.py"]})
+
+    def test_add_takes_reasons(self):
+        self.with_story()
+        self.live("add", "Offers", "bank", "cheaper things", "Search (the things, with prices), Basket")
+        self.assertIn("**Linked to:** needs Search (the things, with prices), Basket\n", self.story())
+        self.assertIn("No such feature: Castle", self.live("add", "More", "bank", "x", "Castle (y)", code=1))
+
     def test_add_takes_the_word_nothing(self):
         self.with_story()
         for i, word in enumerate(("nothing", "None", "-", "")):

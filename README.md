@@ -21,9 +21,9 @@ For anyone who builds with Claude and doesn't want the result to be a black box.
 
 - **Each feature is a house that looks like what it does:** a library to search, a bank for money, a laboratory for the tests. Features that belong together stand on one named square.
 - **Colours show the status:** green is built, orange with a builder is cooking (being made now), gray is planned.
-- **A gold star marks the features that many others need.**
-- **Point at a house to see its links:** blue for what it needs, pink for what it helps. The rest fades, so a big project stays readable.
-- **Click it for the close-up and its story:** what it needs on the left, what it helps on the right, and beside them what you see, what happens step by step, which files do the work, and the choices hidden in the code, such as limits and defaults.
+- **A gold star marks the three features that help the most others.**
+- **Point at a house to see its links:** blue for what it needs, pink for what it helps. The four main ones get a thick ring, and what isn't linked fades, so a big project stays readable.
+- **Click it for the close-up and its story:** what it needs on the left, what it helps on the right, each with a few words that say why ("gives the books to choose from"), and beside them what you see, what happens step by step, which files do the work, and the choices hidden in the code, such as limits and defaults.
 
 ### Live, while Claude builds
 
@@ -47,7 +47,7 @@ Everything stays on your computer, in a folder `.explain` that git ignores. It i
 |---|---:|
 | A feature built without a map | 259k |
 | The same feature with the live map | 254k (price 5% higher, 8 s longer) |
-| First map of a toy project with `/explain` | 132k to 136k |
+| First map of a toy project with `/explain` | 132k to 137k |
 | Saying yes in the same project, then building the feature | 744k |
 | First explanation of a large web app (version 1.0) | 1.7M to 2.0M |
 | A later run, or a map from an older version | 89k to 315k |
@@ -65,7 +65,7 @@ Everything stays on your computer, in a folder `.explain` that git ignores. It i
 - Claude Code may ask if it can run `live.py`. Choose "don't ask again" to keep the map live without questions.
 - You can write your own notes in `.explain/story.md`. The program doesn't let Claude drop them.
 - If the project checks its formatting with Prettier, add `.explain` to `.prettierignore`.
-- Coming from 2.0? Your maps keep working. The next `/explain` sorts the features into named groups.
+- Coming from 2.0 or 2.1? Your maps keep working. The next `/explain` adds what is missing once: the groups, and why the features are linked.
 - Coming from 1.0? The first `/explain` turns your `context_for_user_<project>.md` into the map. You can then delete that file.
 
 ## token-efficiency

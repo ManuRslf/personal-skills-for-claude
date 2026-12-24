@@ -1,4 +1,54 @@
-# explain v2.1.0: test results
+# explain v2.2.0: test results
+
+Date: 2026-12-24. Claude Code headless, default model (Opus 5.6) at the user's effort setting,
+`--permission-mode auto`, the skill loaded with `--plugin-dir`, each run in a fresh copy of the project.
+
+Why this version: the map showed that two houses are linked, but not why. And pointing at a feature that
+almost everything needs lit up 12 of 13 other houses, so nothing stood out. 5 of 12 built features had a gold star.
+
+Programs: `run_tests.py` (269 tests), `made_up.py`, `browser_check.js` (118 checks in a real, hidden
+browser), `check.py` (format, files, statuses, links). All pass.
+
+## Runs
+
+Both pass `check.py`. "Total tokens" counts the whole session, as below.
+
+| run | total tokens | written | price | time (s) | links with a reason |
+|---|---:|---:|---:|---:|---|
+| `/explain`, first map of the toy project | 136,792 | 4,816 | $0.31 | 41 | 4 of 4 |
+| `/explain` on a 2.0 map of a real project (14 features, 45 links), nothing else changed | 167,234 | 5,019 | $0.37 | 45 | 41 of 45 |
+
+## What the numbers support
+
+- **Reasons cost next to nothing on a first map:** 137k tokens, against 135k and 136k with 2.1.
+- **An older map gets its reasons once, with one command, from its own text:** Claude opened no code for it. In the
+  same run it also chose five groups. Links that the text doesn't explain stay without a reason: 4 of 45.
+- **No line of the old story was lost** (compared by program). The reasons have the asked form: a few
+  words that fit after "gets", such as "the hour to read".
+
+## What changed on the map, each with a check that failed first
+
+- In the close-up, each linked house says what it gives or gets. If the window is too small for that, the names
+  stand alone as before, and the panel has the reasons. The panel lists them in every window.
+- Pointing at a house: at most four links get a thick ring and a colored name, the others a thin ring. The first of
+  each side is always among the four. "Main" is the order in which Claude lists what a feature needs; after
+  that, a feature that needs few others counts more. It is an estimate, not a measurement.
+- At most three gold stars, for the features that help the most others (three or more). With equal numbers, the
+  one that comes first in the story gets it.
+- What is only planned "will be helped", not "is helped". The four tabs of a finished feature stand on one line.
+- A "Linked to" line that goes on in the next line is reported as a problem. Before, links could get lost there without a word.
+
+One older check, "no flicker under the bar", failed in two of six runs: it measured after a fixed time, sometimes before the
+map stood still, and then found only one house to measure. It now waits for the map.
+
+## Not measured
+
+- If the reasons are true: they come from the story's own text and were read, not compared with the code one by one.
+- A first map of a large project, building with the live map in this version, and long sessions of several days.
+- Browsers other than Chrome. Systems other than Linux. One run each.
+- No fresh reviewer read this version.
+
+# explain v2.1.0: test results (older)
 
 Date: 2026-12-24. Claude Code headless, default model (Opus 5.6) at the user's effort setting,
 `--permission-mode auto`, the skill loaded with `--plugin-dir`, each run in a fresh copy of the project.

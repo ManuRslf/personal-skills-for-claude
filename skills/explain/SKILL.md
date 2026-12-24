@@ -7,7 +7,7 @@ context: fork
 background: false
 allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/live.py" *)
 metadata:
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # Explain this project to its owner
@@ -46,7 +46,7 @@ Put as much as you can in each command: every round trip costs tokens.
 `LIVE begin` named the features whose files changed, files that no feature names, and changed
 documents, which may hold new plans.
 
-1. It asks for places or groups: run the command it shows; no code is needed for that. Then, if
+1. It asks for places, groups or reasons: run the command it shows; no code is needed for that. Then, if
    nothing changed and there is no wish: `LIVE draw --open`, say so and stop.
    The wish is another language: open the story file and write it again in that language in one go,
    with its last line and the notes after it. The code isn't needed for this. Then step 4.
@@ -97,7 +97,7 @@ What the project is for and what you can do with it, in a few sentences.
 1. One step, with the file behind it (`file`)
 **Choices made in the code:**
 - A limit, rule or default that decides how it behaves. To change this: `file`
-**Linked to:** needs A, B; used by C
+**Linked to:** needs A (what it gets from A), B (what it gets from B); used by C
 
 ## Shared pieces
 Files that several features use, explained once.
@@ -115,8 +115,11 @@ What you couldn't work out or didn't read.
 - "Group": features stand in groups on the map, two to six for the whole project, named by what the
   owner does or gets there ("Plan the garden", not "Core" or "Utilities"). A new feature goes
   into an existing group if one fits.
-- "Linked to" is always `needs ...; used by ...`, each side a list of exact feature names with commas,
-  or `nothing`. So no commas in feature names. Put how they are linked in "What happens".
+- "Linked to" is always `needs ...; used by ...` on one line, each side a list of exact feature names with
+  commas, or `nothing`. So no commas in feature names. The most important one first. Each needed feature is
+  followed by what this one gets from it, in 2 to 6 everyday words that fit after "gets":
+  `needs Search (the books to choose from)`. The map shows these words, so that the owner sees why two features
+  are linked. Explain the link itself in "What happens".
 - "Where it lives": one existing file or folder per line, only the ones that matter, no tests.
 - "Choices made in the code" is what a black box hides: look for limits, defaults, things ignored
   or refused without a message, and what happens when something fails.

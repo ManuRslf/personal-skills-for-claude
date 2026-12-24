@@ -83,10 +83,10 @@ const GR={built:['#b6ecae','#9add93','#cdf5c5','#6dbb6c'],cooking:['#ffd793','#f
 // The piece of ground a house stands on: a lawn with a white fence, a building site with barriers, or stakes and a rope; the village square is paved.
 // (x, y) is the middle of its back edge. `ring` colors a band around it.
 const DEEP=42;
-function plot(c,x,y,w,st,seed,ring){
+function plot(c,x,y,w,st,seed,ring,thin){
  const g=GR[st],r=7,half=w/2-1+(st=='square')*5,out=(i,j)=>Math.hypot(Math.max(Math.abs(i-x)-half+r,0),Math.max(y+r-j,0,j-y-DEEP+r))-r;
  for(let j=y-8;j<y+DEEP+8;j++)for(let i=Math.floor(x-half)-8;i<x+half+8;i++){const d=out(i,j),n=rnd(i+seed*99,j);
-  if(d<=0)dot(c,d>-1?g[3]:n<.05?g[1]:n>.96?g[2]:g[0],i,j);else if(ring&&d<7)dot(c,d<=1?'#ffffff':d<6?ring:P.k,i,j)}
+  if(d<=0)dot(c,d>-1?g[3]:n<.05?g[1]:n>.96?g[2]:g[0],i,j);else if(ring&&d<(thin?3:7))dot(c,d<=1?'#ffffff':d<6?ring:P.k,i,j)}
  const l=Math.round(x-half)+3,e=Math.round(x+half)-4,b=y+DEEP-6;
  if(st=='built'){
   for(let i=l+3;i<e-3;i++)dot(c,'#e8efe0',i,y+3);

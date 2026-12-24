@@ -64,6 +64,15 @@ class PageTest(unittest.TestCase):
         self.assertEqual(set(read.articles), {"0", "1", "2", "3"})
         self.assertEqual(data["edges"], [{"a": 1, "b": 0}, {"a": 2, "b": 1}])
 
+    def test_the_panel_says_why_features_are_linked(self):
+        text = GOOD.replace("needs Search;", "needs Search (the <b>thing</b> you picked);").replace("needs Basket", "needs Basket (the total)")
+        out, data, _ = self.made(text)
+        self.assertEqual(data["edges"], [{"a": 1, "b": 0, "why": "the <b>thing</b> you picked"}, {"a": 2, "b": 1, "why": "the total"}])
+        self.assertIn("It needsSearchgives the <b>thing</b> you pickedIt helpsGift cardswill get the total", self.panel("Basket", text))
+        self.assertIn("It needsBasketwill give the total", self.panel("Gift cards", text))
+        self.assertNotIn("<b>thing</b>", out.split("const D=")[0])
+        self.assertIn("It needsSearchIt helpsGift cards", self.panel("Basket"))  # an older story, without reasons
+
     def test_every_feature_is_in_one_group_and_the_places_in_none(self):
         text = GOOD.replace("**Looks like:** library\n", "**Looks like:** library\n**Group:** Find it\n")
         text = text.replace("- `tests/`: we test cases such as an empty word.", TESTS)

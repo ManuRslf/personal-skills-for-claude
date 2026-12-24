@@ -112,15 +112,22 @@ def _article(number, title, tabs, links=""):
             + panes + "</article>")
 
 
-def _buttons(numbers, feats):
-    return " ".join(f'<button class="go {feats[i]["st"]}" data-i="{i}">{html.escape(feats[i]["name"])}</button>'
-                    for i in numbers) or "<span>nothing</span>"
+def _linked(me, others, feats):
+    """The features on one side of this one. `others`: [(number, what goes from one to the other, or '')]"""
+    def button(i):
+        return f'<button class="go {feats[i]["st"]}" data-i="{i}">{html.escape(feats[i]["name"])}</button>'
+
+    def words(i, verb):
+        return f"will {verb}" if "planned" in (feats[me]["st"], feats[i]["st"]) else f"{verb}s"
+
+    told = "".join(f"<li>{button(i)}<span>{words(i, verb)} {html.escape(why)}</span></li>" for i, verb, why in others if why)
+    return f'<ul class="why">{told}</ul>' * bool(told) + " ".join(button(i) for i, _, why in others if not why) or "<span>nothing</span>"
 
 
 def render(text, project):
     project = Path(project).resolve()
     story = stories.parse(text)
-    sections, links = story["sections"], stories.edges(story)
+    sections, links, why = story["sections"], stories.edges(story), stories.reasons(story)
     features = list({f["name"]: f for f in story["features"]}.values())
     names = [f["name"] for f in features]
     rest = _bullets(sections.get("Everything else", []))
@@ -135,11 +142,11 @@ def render(text, project):
 
     panels = []
     for i, feature in enumerate(features):
-        needs = [names.index(b) for a, b in links if a == feature["name"]]
-        helps = [names.index(a) for a, b in links if b == feature["name"]]
+        needs = [(names.index(b), "give", why.get((a, b))) for a, b in links if a == feature["name"]]
+        helps = [(names.index(a), "get", why.get((a, b))) for a, b in links if b == feature["name"]]
         panels.append(_article(i, feature["name"], _tabs(feature, project),
-                               f'<dl><dt class="needs">It needs</dt><dd>{_buttons(needs, feats)}</dd>'
-                               f'<dt class="helps">It helps</dt><dd>{_buttons(helps, feats)}</dd></dl>'))
+                               f'<dl><dt class="needs">It needs</dt><dd>{_linked(i, needs, feats)}</dd>'
+                               f'<dt class="helps">It helps</dt><dd>{_linked(i, helps, feats)}</dd></dl>'))
     if tests:
         panels.append(_article(len(panels), "Tests", [("", "<p>This place checks that the other places work.</p>"
                                                        + _blocks(tests, project))]))
@@ -158,7 +165,7 @@ def render(text, project):
 
     data = {"stamp": stamp(text), "feats": feats,
             "groups": [{"name": name, "of": [names.index(n) for n in members]} for name, members in stories.groups(story)],
-            "edges": [{"a": names.index(a), "b": names.index(b)} for a, b in links]}
+            "edges": [{"a": names.index(a), "b": names.index(b), **({"why": why[a, b]} if (a, b) in why else {})} for a, b in links]}
     fill = {"TITLE": html.escape(title), "PANELS": "".join(panels),
             "DATA": json.dumps(data).replace("<", "\\u003c"),
             **{name.upper(): (ASSETS / f"{name}.js").read_text(encoding="utf-8") for name in ("sprites", "places", "scene", "world")}}
