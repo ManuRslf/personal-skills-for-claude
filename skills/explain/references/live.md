@@ -10,7 +10,6 @@ A feature is something the owner would name: a whole login, not its form and its
 A group says what the owner does or gets there ("Plan the garden", not "Core"); two to six in all, reused if one fits.
 
 **You start one:** `LIVE start "<Name>"`. Not on the map yet: `add` it first.
-
 **It works:** write its story, from what you already know. Don't open files again for this.
 ```
 LIVE write <<'EOF'
@@ -40,6 +39,7 @@ EOF
   yet: `LIVE tests "we test different cases, such as <two examples>"`. This replaces an old line.
 - Use everyday words. Write only what you did or checked, and nothing from files with passwords or keys.
 
-Places: library (look things up), training (practice), school (questions and learning), studio (write and draw), tower (progress),
-camp (saved work), lighthouse (light and dark), storehouse (content is kept), courthouse (rules), launchpad (put online),
-stage (listen), bank (money), postoffice (messages), gate (people come in), factory (work done by itself), house (anything else)
+Places: library (look things up), training (practice), school (questions and learning), studio (write and draw), tower (progress), camp (saved work), lighthouse
+(light and dark), storehouse (content is kept), courthouse (rules), launchpad (put online), stage (listen), bank (money), postoffice (messages), gate (people come
+in), factory (work done by itself), observatory (look ahead), signpost (places and maps), clocktower (dates and times), workshop (settings and tools), bridge (links
+with other programs), guardhouse (safety and privacy), market (buy and sell), gallery (pictures), belfry (warnings and reminders), house (nothing else fits)

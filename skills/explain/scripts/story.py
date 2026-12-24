@@ -4,7 +4,9 @@ import re
 from pathlib import Path
 
 CHANGED = "What changed since last time"
+WALK = "Follow one use"  # may be left out; when it is there, it comes right after "In short"
 SECTIONS = ["In short", "Features", "Shared pieces", "Everything else", "Not sure"]
+ORDER = [CHANGED, SECTIONS[0], WALK, *SECTIONS[1:]]
 STATUS = ["Status", "Looks like"]
 STORY = [*STATUS, "What you see", "Where it lives", "What happens", "Choices made in the code"]
 LABELS = {
@@ -16,7 +18,8 @@ LABELS = {
 GROUPED = {status: [*labels[:2], "Group", *labels[2:]] for status, labels in LABELS.items()}
 KNOWN = {label for labels in GROUPED.values() for label in labels}
 PLACES = ["library", "training", "school", "studio", "tower", "camp", "lighthouse", "storehouse", "courthouse",
-          "launchpad", "stage", "bank", "postoffice", "gate", "factory", "house"]
+          "launchpad", "stage", "bank", "postoffice", "gate", "factory", "observatory", "signpost", "clocktower",
+          "workshop", "bridge", "guardhouse", "market", "gallery", "belfry", "house"]
 TEST_LINE = re.compile(r"- \*\*[^*]*\btests?\b", re.I)
 MISSING = ": not in the project: "
 LAST_LINE = re.compile(
@@ -165,6 +168,34 @@ def reasons(story):
     return {link: reason for link, reason in found.items() if reason}
 
 
+def lead(text, names):
+    """'Search: you type a word' -> ('Search', 'you type a word'); ('', text) if it starts with none of these names."""
+    name = max((n for n in names if text.startswith(n + ":")), key=len, default="")
+    return (name, text[len(name) + 1:].strip()) if name else ("", text)
+
+
+def _stops(story):
+    """[(feature or '', what happens there)] of 'Follow one use'."""
+    found = []
+    for line in story["sections"].get(WALK, []):
+        step = re.match(r"\s*\d+\. (.*)", line)
+        if step or not found:
+            found.append(step[1] if step else line.strip())
+        elif line.strip():
+            found[-1] += " " + line.strip()
+    return [lead(step, [f["name"] for f in story["features"]]) for step in found]
+
+
+def walk(story):
+    """[(feature, what you do or see there)]: one common use of the project, in order."""
+    return [(name, what) for name, what in _stops(story) if name and what]
+
+
+def own_text(feature):
+    """What a person reads about this feature itself: another link, group or place doesn't change it."""
+    return {label: lines for label, lines in feature["parts"].items() if label not in ("Linked to", "Group", "Looks like")}
+
+
 def _same(group):
     return " ".join(group.split()).casefold()
 
@@ -255,9 +286,10 @@ def feature_problems(feature, project, names):
 def problems(text, project):
     """One line per thing that doesn't fit the format; empty when all is well. Sections of the owner are welcome."""
     story = parse(text)
-    sections = [s for s in story["sections"] if s in (CHANGED, *SECTIONS)]
+    sections = [s for s in story["sections"] if s in ORDER]
     names = [f["name"] for f in story["features"]]
-    found = _order_problems(sections[1:] if sections[:1] == [CHANGED] else sections, SECTIONS, "section")
+    found = _order_problems(sections[1:] if sections[:1] == [CHANGED] else sections, [s for s in ORDER[1:] if s != WALK or s in sections], "section")
+    found += [f"{WALK}: a stop does not start with the name of a feature and a colon: {what}" for name, what in _stops(story) if not name or not what]
     found += [f"the same feature twice: {n}" for n in dict.fromkeys(names) if names.count(n) > 1]
     for feature in story["features"]:
         found += feature_problems(feature, Path(project), names)
@@ -373,14 +405,13 @@ def set_section(text, section):
     """Replace the text of one '## ' section; the features have their own way in."""
     title, *new = section.strip("\n").splitlines()
     title = title.removeprefix("## ").strip()
-    if title == "Features" or title not in [CHANGED, *SECTIONS]:
+    if title == "Features" or title not in ORDER:
         raise ValueError(f"'## {title}' can't be written as a whole. Use '### <feature name>', or one of: "
-                         + ", ".join(s for s in [CHANGED, *SECTIONS] if s != "Features"))
+                         + ", ".join(s for s in ORDER if s != "Features"))
     body, tail, _, _ = _split(text)
     lines = body.splitlines()
     spans = {name: (start, end) for name, level, start, end in _spans(lines) if level == 2}
-    order = [CHANGED, *SECTIONS]
-    later = [spans[s][0] for s in order[order.index(title) + 1:] if s in spans]
+    later = [spans[s][0] for s in ORDER[ORDER.index(title) + 1:] if s in spans]
     start, end = spans.get(title) or (min(later, default=len(lines)),) * 2
     lines[start:end] = [f"## {title}", *_trim(new), ""]
     return _join(lines, tail)
@@ -398,7 +429,35 @@ def set_tests(text, sentence):
     return set_section(text, "\n".join(["## Everything else", *lines]))
 
 
+def set_walk(text, steps):
+    """One common use as [(feature, what you do or see there)]."""
+    status = {f["name"]: f["status"] for f in parse(text)["features"]}
+    if len(steps) < 2:
+        raise ValueError("a walk needs two stops or more")
+    for name, what in steps:
+        if name not in status:
+            raise ValueError(f"no such feature: {name}. There are: {', '.join(status) or 'none'}")
+        if status[name] == "planned" or not what.strip():
+            raise ValueError(f"{name} is only planned, nobody can use it yet" if what.strip() else f"say what you do or see there: {name}")
+    return set_section(text, "\n".join([f"## {WALK}", *(f"{k}. {name}: {' '.join(what.split())}" for k, (name, what) in enumerate(steps, 1))]))
+
+
+def _leave_walk(text, name):
+    """The walk without this feature; without any stop there is no such section."""
+    story = parse(text)
+    if name not in [n for n, _ in _stops(story)]:
+        return text
+    left = [f"{n}: {what}" if n else what for n, what in _stops(story) if n != name]
+    if left:
+        return set_section(text, "\n".join([f"## {WALK}", *(f"{k}. {step}" for k, step in enumerate(left, 1))]))
+    body, tail, _, _ = _split(text)
+    lines = body.splitlines()
+    start, end = next((start, end) for title, level, start, end in _spans(lines) if (title, level) == (WALK, 2))
+    return _join(lines[:start] + lines[end:], tail)
+
+
 def remove_feature(text, name):
+    text = _leave_walk(text, name)
     body, tail, _, _ = _split(text)
     lines = body.splitlines()
     spans = _feature_spans(lines)

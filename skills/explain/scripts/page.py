@@ -135,7 +135,8 @@ def render(text, project):
     title = story["project"] or project.name
 
     feats = [{"name": f["name"], "st": f["status"] if f["status"] in stories.LABELS else "built",
-              "look": f["looks"] if f["looks"] in stories.PLACES else "house"} for f in features]
+              "look": f["looks"] if f["looks"] in stories.PLACES else "house",
+              "mark": stamp(json.dumps(stories.own_text(f)))} for f in features]
     if tests:
         feats.append({"name": "Tests", "st": "built", "look": "laboratory", "place": True})
     feats.append({"name": title, "st": "built", "look": "town", "place": True})
@@ -159,11 +160,14 @@ def render(text, project):
         if any(line.strip() for line in lines):
             about += f"<details><summary>{name}</summary>{_blocks(lines, project)}</details>"
     for name, lines in sections.items():
-        if name not in (stories.CHANGED, *stories.SECTIONS):
+        if name not in stories.ORDER:
             about += f"<details><summary>{html.escape(name)}</summary>{_blocks(lines, project)}</details>"
     panels.append(_article(len(panels), f"About {title}", [("", about)]))
 
     data = {"stamp": stamp(text), "feats": feats,
+            "walk": [{"i": names.index(name), "say": what[:1].upper() + what[1:] + "." * what[-1:].isalnum()}
+                     for name, what in ((n, re.sub(r"[`*]", "", w)) for n, w in stories.walk(story))
+                     if feats[names.index(name)]["st"] != "planned"],
             "groups": [{"name": name, "of": [names.index(n) for n in members]} for name, members in stories.groups(story)],
             "edges": [{"a": names.index(a), "b": names.index(b), **({"why": why[a, b]} if (a, b) in why else {})} for a, b in links]}
     fill = {"TITLE": html.escape(title), "PANELS": "".join(panels),

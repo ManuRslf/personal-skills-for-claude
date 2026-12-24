@@ -7,7 +7,7 @@ context: fork
 background: false
 allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/live.py" *)
 metadata:
-  version: "2.2.0"
+  version: "2.3.0"
 ---
 
 # Explain this project to its owner
@@ -46,7 +46,7 @@ Put as much as you can in each command: every round trip costs tokens.
 `LIVE begin` named the features whose files changed, files that no feature names, and changed
 documents, which may hold new plans.
 
-1. It asks for places, groups or reasons: run the command it shows; no code is needed for that. Then, if
+1. It asks for places, groups, reasons or a walk: run the command it shows; no code is needed for that. Then, if
    nothing changed and there is no wish: `LIVE draw --open`, say so and stop.
    The wish is another language: open the story file and write it again in that language in one go,
    with its last line and the notes after it. The code isn't needed for this. Then step 4.
@@ -84,6 +84,9 @@ when the text isn't: a program reads them.
 ## In short
 What the project is for and what you can do with it, in a few sentences.
 
+## Follow one use
+1. <Feature name>: what you do or see there, in one short sentence
+
 ## Features
 
 ### <Feature name>
@@ -111,7 +114,11 @@ What you couldn't work out or didn't read.
 
 - A cooking feature also has `**Still to come:**`, just before `**Linked to:**`.
 - A planned feature has only `**Status:**`, `**Looks like:**`, `**Group:**`, `**What is planned:**` and `**Linked to:**`.
-- "Looks like" is the place that fits what the feature does.
+- "Follow one use": the most common use of the project as it works today, three to seven stops in the order
+  they really happen. Each starts with the exact name of a built or cooking feature and a colon. The map lets
+  the owner walk it from house to house. Leave the section out if no use passes through two features.
+- "Looks like": the place whose meaning is closest to what the feature does for its user, not to a word in its
+  name. `house` only if nothing else fits.
 - "Group": features stand in groups on the map, two to six for the whole project, named by what the
   owner does or gets there ("Plan the garden", not "Core" or "Utilities"). A new feature goes
   into an existing group if one fits.
@@ -128,10 +135,13 @@ What you couldn't work out or didn't read.
   generated files.
 - Check a link or a step in the code before you write it. If you didn't, it goes under "Not sure".
 
-Places: library (look things up), training (practice), school (questions and learning), studio (write and draw),
-tower (progress), camp (saved work), lighthouse (light and dark), storehouse (content is kept),
-courthouse (rules), launchpad (put online), stage (listen), bank (money), postoffice (messages),
-gate (people come in), factory (work done by itself), house (anything else)
+Places: library (look things up), training (practice), school (questions and learning), studio (write and
+draw), tower (progress), camp (saved work), lighthouse (light and dark), storehouse (content is kept),
+courthouse (rules), launchpad (put online), stage (listen), bank (money), postoffice (messages), gate (people
+come in), factory (work done by itself), observatory (look ahead), signpost (places and maps), clocktower
+(dates and times), workshop (settings and tools), bridge (links with other programs), guardhouse (safety and
+privacy), market (buy and sell), gallery (pictures), belfry (warnings and reminders), house (nothing else
+fits)
 
 ## 6. Limits
 

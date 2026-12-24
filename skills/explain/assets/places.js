@@ -81,6 +81,44 @@ factory:['Factory','where work is done by itself',r=>{
   for(const x of[14,20]){r('#b84a40',x,-31,5,31);r('#fff1d6',x,-29,5,3);r('#8e372f',x+4,-31,1,31)}pane(r,-17,-9,5,4);door(r,7,9,5);},
   (c,x,b,t)=>{const a=t/700,X=x-4,Y=b-7;for(let i=0;i<8;i++){const q=a+i*Math.PI/4;dot(c,P.k,X+Math.cos(q)*6-1,Y+Math.sin(q)*6-1,3,3)}disc((q,u,v,w,h)=>dot(c,q,u,v,w,h),P.k,X,Y,5);disc((q,u,v,w,h)=>dot(c,q,u,v,w,h),P.y,X,Y,4);for(let i=0;i<8;i++){const q=a+i*Math.PI/4;dot(c,P.y,X+Math.cos(q)*5,Y+Math.sin(q)*5)}disc((q,u,v,w,h)=>dot(c,q,u,v,w,h),P.k,X,Y,1);
     for(let i=0;i<4;i++){const u=(t/2600+i/4)%1;c.globalAlpha=(1-u)*.8;dot(c,'#fff',x+15+(i%2)*6+Math.sin(u*5+i)*2+u*4,b-33-u*13,3,3)}c.globalAlpha=1}],
+observatory:['Observatory','where you look ahead',r=>{
+  r('#cdd3de',-17,-13,34,13);r('#adb6c6',-17,-13,34,2);door(r,-2,8);pane(r,-13,-9,5,4);pane(r,9,-9,5,4);
+  for(let j=0;j<15;j++){const w=Math.round(16*Math.sqrt(1-(j/15.5)**2));r(j%5==4?'#4470b4':'#5d8fd8',-w,-14-j,2*w+1,1)}
+  for(let i=0;i<11;i++)r(P.p,-1+i,-17-i,8,2);for(let i=0;i<17;i++)r(i>13?P.y:i%8==7?'#adb6c6':'#eef1f6',2+i,-19-i,6,5)},
+  (c,x,b,t)=>[[-19,-36],[-9,-41],[2,-38],[-24,-25],[9,-44]].forEach(([u,v],i)=>{c.globalAlpha=.35+.65*Math.abs(Math.sin(t/900+i*1.7));dot(c,'#fffbe0',x+u-1,b+v,3,1);dot(c,'#fffbe0',x+u,b+v-1,1,3);c.globalAlpha=1})],
+signpost:['Signpost','where places and maps are',r=>{
+  r(P.n,-20,-9,3,9);r(P.n,2,-9,3,9);r('#fff1d6',-23,-29,31,21);r('#e9cfa2',-13,-29,10,21);r('#9add93',-21,-27,8,7);r('#7fcf78',-6,-17,12,7);r('#9add93',-12,-13,7,4);
+  for(let i=0;i<31;i++)r('#5fb9e0',-23+i,-20+Math.round(3*Math.sin(i/4)),1,2);for(let i=0;i<5;i++)r(P.r,-19+i*3,-12-(i>2?i-2:0),2,1);
+  disc(r,P.r,2,-33,5);tri((q,x,y,w,h)=>r(q,x,-28-(y+28)+2,w,h),P.r,-2,-28,9,6,.9);disc(r,'#fff',2,-33,2);
+  r(P.n,17,-28,3,28);r('#dba76c',13,-26,14,5);r('#dba76c',27,-25,1,3);r('#a8703f',13,-22,14,1);r(P.y,10,-18,14,5);r(P.y,9,-17,1,3);r('#d99a1c',10,-14,14,1)}],
+clocktower:['Clock tower','where dates and times are',r=>{
+  r('#c0634b',-14,-4,20,4);r('#d9795f',-12,-31,16,28);for(let j=0;j<4;j++)for(let i=0;i<3;i++)r('#c0634b',-11+i*5+(j%2)*2,-12+j*3,3,1);r('#fff1d6',-14,-32,20,2);
+  tri(r,j=>j%3==2?'#33827a':'#4aa79a',-14,-33,20,10);disc(r,P.k,-4,-22,7);disc(r,'#fff',-4,-22,6);for(const[x,y]of[[-4,-27],[-4,-17],[-9,-22],[1,-22]])r(P.M,x,y);r(P.k,-4,-26,1,5);r(P.k,-4,-22,4,1);door(r,-6,7);
+  r('#fff',11,-15,15,15);r(P.r,11,-15,15,4);r(P.k,14,-17,1,3);r(P.k,22,-17,1,3);for(let j=0;j<3;j++)for(let i=0;i<4;i++)r(i==2&&j==1?P.r:'#b9c4d2',13+i*3,-9+j*3,2,2)},
+  (c,x,b,t)=>{const m=t/2500,h=m/12;disc((q,u,v,w,z)=>dot(c,q,u,v,w,z),'#fff',x-4,b-22,4);line(c,P.k,x-4,b-22,x-4+Math.sin(m)*4,b-22-Math.cos(m)*4);line(c,P.r,x-4,b-22,x-4+Math.sin(h)*2.4,b-22-Math.cos(h)*2.4)}],
+workshop:['Workshop','where you set things and find tools',r=>{
+  cottage(r,-23,30,14,'#8b98b0','#6d7a92',8);r(P.k,-20,-11,16,11);r('#5a4632',-19,-10,14,10);r('#dba76c',-18,-4,12,2);r(P.n,-17,-2,2,2);r(P.n,-9,-2,2,2);r(P.M,-17,-9,1,4);r(P.r,-14,-9,2,2);r(P.M,-14,-7,1,3);r(P.y,-10,-9,3,2);r(P.n,-9,-7,1,3);
+  r('#fff',-2,-11,7,8);for(const[x,y]of[[-1,-9],[1,-6],[3,-8]]){r('#b9c4d2',x,-10,1,6);r(P.b,x-(x<0?0:0),y,1,2)}
+  r('#adb6c6',16,-22,6,20);r('#dfe4ec',16,-22,2,20);r('#adb6c6',12,-27,14,6);r('#dfe4ec',12,-27,3,5);r('#adb6c6',12,-33,5,7);r('#dfe4ec',12,-33,2,7);r('#adb6c6',21,-33,5,7);disc(r,'#adb6c6',19,-3,3);r(P.p,18,-4,3,3)}],
+bridge:['Bridge','where it meets other programs',r=>{
+  for(let x=-26;x<=26;x++){const top=-11-Math.round(6*Math.cos(x/26*1.5)),gap=Math.abs(x)<12?Math.round(Math.sqrt(144-x*x)):0;r('#5fb9e0',x,-2,1,2);if(top+gap<-2)r((x+30)%6?'#c3cad6':'#a4aebf',x,top,1,-gap-top-(gap?0:2)||1);r('#eef1f6',x,top-1,1,2)}
+  for(const x of[-23,-1,21]){const y=x==-1?-18:-12;r(P.k,x+1,y-8,1,8);r(P.y,x,y-11,3,3)}},
+  (c,x,b,t)=>{for(let i=0;i<5;i++){const u=(t/2600+i/5)%1;dot(c,'#d8f1fa',x-24+u*46,b-1-i%2,4,1)}}],
+guardhouse:['Guardhouse','where things are kept safe',r=>{
+  r('#cdd3de',-20,-18,40,18);r('#adb6c6',-20,-4,40,4);for(let x=-20;x<20;x+=8)r('#cdd3de',x,-21,4,3);r('#7f8ba1',-20,-18,40,1);for(const x of[-17,13]){r(P.k,x,-13,4,7);r('#ffe58a',x+1,-12,2,5)}
+  for(let j=0;j<27;j++){const w=j<15?10:Math.round(10*Math.sqrt(1-((j-14)/13)**2));r('#eef1f6',-w,-31+j,2*w+1,1);if(w>2&&j>1&&j<25)r(P.b,-w+2,-31+j,2*w-3,1);if(w>2&&j>1&&j<25)r(P.B,1,-31+j,w-1,1)}
+  for(let i=0;i<4;i++)r('#fff',-5+i,-20+i,2,2);for(let i=0;i<8;i++)r('#fff',-2+i,-17-i,2,2)}],
+market:['Market','where you buy and sell',r=>{
+  r(P.n,-20,-21,2,21);r(P.n,18,-21,2,21);r('#fff1d6',-18,-19,36,10);r('#dba76c',-21,-9,42,9);r('#a8703f',-21,-9,42,1);for(let x=-17;x<20;x+=6)r('#a8703f',x,-7,1,7);
+  for(let i=0;i<11;i++){const q=i%2?'#ffffff':P.r;r(q,-22+i*4,-30,4,9);r(q,-22+i*4+(i%2?0:1),-21,i%2?4:2,2)}r('#fff8e8',-20,-31,40,1);
+  for(const[x,q]of[[-15,P.r],[-10,P.r],[-3,P.o],[2,P.o],[9,P.g],[14,P.g]]){disc(r,q,x,-11,2);r('#fff',x-1,-12)}disc(r,P.o,0,-14,2);disc(r,P.r,-12,-14,2);r('#fff',-5,-7,10,5);r(P.k,-3,-5,6,1)}],
+gallery:['Gallery','where pictures are',r=>{
+  r('#dfe4ec',-22,-2,44,2);r('#f3e3c3',-20,-16,40,14);r('#e0cfa8',-20,-16,40,2);r('#8d63b8',-22,-19,44,4);door(r,-3,10,6);for(const x of[-16,8]){r('#c98a10',x-1,-12,9,8);r(x<0?'#8fd3ec':'#ffd0e4',x,-11,7,6);r(x<0?P.g:P.r,x+(x<0?0:2),-7,x<0?7:3,2)}
+  r('#e0a21a',-14,-38,28,18);r(P.y,-14,-38,28,1);r('#8fd3ec',-12,-36,24,14);disc(r,'#fff2a8',6,-32,2);for(let i=0;i<24;i++){const h=3+Math.round(3*Math.sin(i/3.6+1));r('#5fb765',-12+i,-22-h,1,h);if(i>8&&i<20){const m=6-Math.abs(i-14);if(m>0)r('#8b98b0',-12+i,-23-m-2,1,m)}}}],
+belfry:['Bell tower','where warnings and reminders come from',r=>{
+  r('#98a2ad',-18,-3,36,3);r(P.n,-16,-28,4,25);r(P.n,12,-28,4,25);r('#a8703f',-16,-28,1,25);r('#a8703f',12,-28,1,25);tri(r,j=>j%3==2?'#b84a40':'#e0695a',-20,-28,40,10,1.7);r(P.n,-13,-27,26,3);
+  r(P.k,-1,-25,2,2);for(let j=0;j<16;j++){const w=j<3?3+j:j<12?5+Math.round(j*.2):8+(j-12);r('#e0a21a',-w,-23+j,2*w+1,1);r(P.y,-w+1,-23+j,Math.round(w*1.1),1)}r('#c98a10',-11,-7,23,1);disc(r,P.k,0,-5,2)},
+  (c,x,b,t)=>{const u=t/3200%1;if(u>.35)return;c.globalAlpha=1-u/.35;for(let k=0;k<2;k++)for(const s of[-1,1])for(let j=-3;j<=3;j++)dot(c,'#fff',x+s*(20+k*4+u*8-Math.abs(j)*.6),b-15+j*(1+k*.4),1,1);c.globalAlpha=1}],
 house:['House','a place of its own',r=>{
   r('#b98c74',9,-32,4,12);cottage(r,-15,30,14,'#e0695a','#b84a40',11);door(r,-3,9,5);pane(r,-12,-10,5,5);pane(r,7,-10,5,5);r('#5fb765',-14,-3,7,3);r('#dc4b3e',-13,-4);r('#ffd24a',-10,-4);r('#5fb765',6,-3,7,3);r('#ffd24a',8,-4);r('#dc4b3e',11,-4)}]};
 const SW=150,SH=76,SX=75,SY=64,made={};

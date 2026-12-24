@@ -427,6 +427,64 @@ class LiveTest(unittest.TestCase):
         self.assertIn("**Linked to:** needs Search (the things, with prices), Basket\n", self.story())
         self.assertIn("No such feature: Castle", self.live("add", "More", "bank", "x", "Castle (y)", code=1))
 
+    def older(self):
+        """A map made before there were walks and the newer places; groups and reasons are there."""
+        self.with_story()
+        self.live("done")
+        self.live("groups", "All: Search, Basket, Gift cards")
+        self.live("links", "Basket: Search (the thing)", "Gift cards: Basket (the total)")
+        file = self.project / ".explain/state.json"
+        state = json.loads(file.read_text())
+        del state["asked"]
+        file.write_text(json.dumps(state))
+
+    def test_begin_asks_an_older_map_once_for_a_walk_and_better_places(self):
+        self.older()
+        out = self.live("begin")
+        for part in (f'{LIVE} walk "<Name>: <what you do or see there>" "<Name>: ..."', "Search: a box to look for things.", "Basket: a list of what you picked.",
+                     f'{LIVE} looks "Name=place"', "Search=library, Basket=storehouse, Gift cards=bank", "workshop (settings and tools)", "&&"):
+            self.assertIn(part, out)
+        self.assertNotIn("Gift cards: buy", out)  # only planned
+        out = self.live("begin")
+        self.assertNotIn(" walk ", out)
+        self.assertNotIn(" looks ", out)
+
+    def test_begin_does_not_ask_a_new_map(self):
+        self.with_story()
+        self.live("done")
+        out = self.live("begin")
+        self.assertNotIn(" walk ", out)
+        self.assertNotIn(" looks ", out)
+
+    def test_walk_puts_stops_on_the_map(self):
+        self.with_story()
+        self.live("walk", "Search: you type a word", "Basket: you see the total")
+        self.assertIn("## Follow one use\n1. Search: you type a word\n2. Basket: you see the total\n\n## Features", self.story())
+        before = self.story()
+        for wrong in (["Search: x"], ["Search: x", "Castle: y"], ["Search: x", "Basket"], []):
+            self.assertTrue(self.live("walk", *wrong, code=1).strip())
+            self.assertEqual(self.story(), before)
+        self.assertIn("The walk on the map: Search > Basket.", self.live("guide"))
+
+    def test_write_asks_for_a_walk_now_and_then(self):
+        self.with_story()
+        asked = [bool(self.live("write", text=section(GOOD, "Search").replace("a box", f"box {i}"))) for i in range(3)]
+        self.assertEqual(asked, [True, False, False])  # two are built or half built; the next time with four
+        for i in range(2):
+            out = self.live("write", text=section(GOOD, "Search").replace("### Search", f"### Extra {i}").replace("used by Basket", "nothing"))
+        self.assertIn(f'{LIVE} walk "<Name>', out)
+        self.live("walk", "Search: you type a word", "Basket: you see the total")
+        for i in range(2, 6):
+            self.assertEqual(self.live("write", text=section(GOOD, "Search").replace("### Search", f"### Extra {i}").replace("used by Basket", "nothing")), "")
+
+    def test_another_place_does_not_make_a_text_up_to_date(self):
+        self.with_story()
+        self.live("done")
+        self.live("answer", "yes")
+        self.edit("app/search.py")
+        self.live("looks", "Search=school")
+        self.assertEqual(self.said()["changed"], {"Search": ["app/search.py"]})
+
     def test_add_takes_the_word_nothing(self):
         self.with_story()
         for i, word in enumerate(("nothing", "None", "-", "")):
@@ -459,7 +517,7 @@ class LiveTest(unittest.TestCase):
         self.live("start", "Gift cards")
         self.edit("app/basket.py")
         told = section(GOOD, "Search").replace("### Search", "### Gift cards").replace("used by Basket", "needs Basket")
-        self.assertEqual(self.live("write", text=told + "\n" + section(GOOD, "Basket").replace("a list of what", "the things")), "")
+        self.assertRegex(self.live("write", text=told + "\n" + section(GOOD, "Basket").replace("a list of what", "the things")), r"^(Written\. If there is a common use .*)?$")
         self.assertEqual((self.said()["started"], self.said()["changed"]), ({}, {}))
         self.assertIn("the things you picked", self.story())
         self.assertEqual(story.parse(self.story())["features"][2]["status"], "built")
@@ -620,7 +678,7 @@ class LiveTest(unittest.TestCase):
         self.assertIn("MY NOTE: ask Ana.", self.live("remove", "Gift cards", code=1))
         self.assertIn("It is for my sister.", self.live("write", text="## In short\nNew.", code=1))
         self.assertEqual(self.story(), before)
-        self.assertEqual(self.live("write", text=done.rstrip() + "\n\nMY NOTE: ask Ana.\n"), "")
+        self.assertRegex(self.live("write", text=done.rstrip() + "\n\nMY NOTE: ask Ana.\n"), r"^(Written\. If there is a common use .*)?$")
         self.assertIn("MY NOTE: ask Ana.", self.story())
         self.by_hand("MY NOTE: ask Ana.\n", "")
         self.assertEqual(self.live("write", text=done), "")
@@ -640,7 +698,7 @@ class LiveTest(unittest.TestCase):
         self.with_story()
         self.by_hand("**Status:** cooking", "**Status:** built")
         self.by_hand("**Still to come:** paying\n", "")
-        self.assertEqual(self.live("write", text=section(GOOD, "Basket")), "")
+        self.assertRegex(self.live("write", text=section(GOOD, "Basket")), r"^(Written\. If there is a common use .*)?$")
 
     def test_a_story_changed_by_hand_is_drawn_and_a_broken_one_is_told(self):
         self.with_story()

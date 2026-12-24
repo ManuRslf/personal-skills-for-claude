@@ -79,6 +79,10 @@ function builder(c,x,base,t){
  line(c,P.k,sx-1,sy-1,hx-1,hy-1,4);line(c,P.b,sx,sy,hx,hy,2);line(c,P.N,hx,hy,ex,ey,2);
  line(c,P.k,ex-nx*4-1,ey-ny*4-1,ex+nx*4-1,ey+ny*4-1,5);line(c,P.M,ex-nx*3,ey-ny*3,ex+nx*3,ey+ny*3,3);dot(c,P.s,hx-1,hy-1,3,3);
  if(hit){const v=(u-.62)/.24;c.globalAlpha=1-v;for(let i=0;i<5;i++)dot(c,i%2?'#ffd24a':'#fff',ex+(i-2)*(2+v*3),by-3-Math.sin(v*3.14)*(3+i%3*2),1+(i%2),1+(i%2));c.globalAlpha=1}}
+// a red flag that says NEW, for what changed since the reader last looked
+const NEW=['1001 111 10101','1101 100 10101','1011 110 10101','1001 100 10101','1001 111 01010'];
+function pennant(c,x,y,t){dot(c,P.k,x-1,y-1,3,24);dot(c,'#c9a26d',x,y,1,22);dot(c,P.k,x+1,y-1,20,11);dot(c,'#e02f3a',x+2,y,18,9);if(t/500%2<1)dot(c,'#f4646c',x+2,y,18,1);
+ NEW.forEach((r,j)=>[...r].forEach((q,i)=>q=='1'&&dot(c,'#fff',x+4+i,y+2+j)))}
 const GR={built:['#b6ecae','#9add93','#cdf5c5','#6dbb6c'],cooking:['#ffd793','#f7c272','#ffe6b7','#dd9a44'],planned:['#d2d7dd','#c0c7cf','#e1e5e9','#98a2ad'],square:['#dcc8a0','#cdb688','#ebdcba','#a98d5e']};
 // The piece of ground a house stands on: a lawn with a white fence, a building site with barriers, or stakes and a rope; the village square is paved.
 // (x, y) is the middle of its back edge. `ring` colors a band around it.

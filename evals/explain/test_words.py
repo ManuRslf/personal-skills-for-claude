@@ -39,7 +39,8 @@ class WordsTest(unittest.TestCase):
 
     def test_sections_agree(self):
         block = re.search(r"````markdown\n(.*?)````", BODY, re.S)[1]
-        self.assertEqual(re.findall(r"^## (.+)", block, re.M), story.SECTIONS)
+        self.assertEqual(re.findall(r"^## (.+)", block, re.M), [story.SECTIONS[0], story.WALK, *story.SECTIONS[1:]])
+        self.assertTrue(re.search(r"^## Follow one use\n1\. <Feature name>: ", block, re.M))
 
     def test_places_agree(self):
         drawn = re.findall(r"^([a-z]+):\['", (SKILL / "assets/places.js").read_text(), re.M)

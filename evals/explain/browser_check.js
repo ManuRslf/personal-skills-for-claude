@@ -29,6 +29,22 @@ async (first) => {
     await context.close();
     return { out: out.map(o => o.replace(/^(\S+ +)/, `$1${title}: `)), bad };
   };
+  const walking = ({ page, until, wait }) => ({
+    arrived: async () => { await until(() => !walk && !move); await wait(700); },
+    fine: () => page.evaluate(() => { const r = $$('.house')[W[tour].i].getBoundingClientRect(), c = $('#tour').getBoundingClientRect(), way = new Set(W.map(w => w.i)), text = $('#stop').textContent;
+        return [here == W[tour].i && Math.hypot(hero[0] - stand(here)[0], hero[1] - stand(here)[1]) < 2 || 'not there', r.top > 60 && r.bottom < c.top && r.left > -2 && r.right < innerWidth + 2 || 'house not in sight ' + [r.top, r.bottom, c.top].map(Math.round),
+          c.left >= 0 && c.right <= innerWidth && c.bottom <= innerHeight || 'card not in the window', text.includes(F[W[tour].i].name) && text.includes(W[tour].say) || 'text', $('em', $$('.house')[W[tour].i]).textContent.startsWith('stop ') || 'number',
+          F.every((_, i) => way.has(i) ? cur[i].a == 1 : cur[i].a < .35) || 'light', !$('.house.needs,.house.helps,.house.both') || 'colors', $('#where').textContent == `${tour + 1} of ${W.length}` || 'count'].filter(x => x !== true); }),
+  });
+  const follow = (w, h, file) => async tools => {  // one use, from house to house
+    const { page, ok, shot, until, load } = tools, { arrived, fine } = walking(tools);
+    await load(w, h, file); await page.locator('#follow').click(); const wrong = [], n = await page.evaluate(() => W.length);
+    for (let k = 0; k < n; k++) { await arrived(); wrong.push(...(await fine()).map(x => `${k + 1}: ${x}`)); if (k == 1 || k == 4) await shot(`walk-${file}-${k + 1}`); if (k < n - 1) await page.locator('#next').click(); }
+    ok(`${file} ${w}: all ${n} stops in order, in sight, above the card ${wrong.slice(0, 3)}`, n > 2 && !wrong.length);
+    if (file != 'hub') return;
+    ok('a stop says what it gets from earlier stops', await page.evaluate(() => { const told = W.map((w, k) => { stop(k); return [w.i, $('#stop').textContent, W.slice(0, k).map(x => x.i)]; }); return told.some(([i, text]) => text.includes(' gives it ')) && told.every(([i, text, past]) => !text.includes(' gives it ') || E.some(e => e.a == i && past.includes(e.b) && text.includes(`${F[e.b].name} gives it ${e.why}`))); }));
+    ok('the last button ends it, and nothing stays lit', (await page.locator('#next').textContent()) === 'Done' && await page.locator('#next').click().then(() => until(() => tour < 0 && $('#tour').hidden && !$('#follow').hidden && cur.every(p => p.a == 1))).then(() => true, () => false));
+  };
   const overlap = (w, h) => async ({ page, ok, shot, drawn, load }) => {  // nothing on top of anything else: every made-up project, whole map and all close-ups
     const look = () => page.evaluate(() => {
       const wrong = [], free = open !== null && !small() ? $('#panel').getBoundingClientRect().left : innerWidth, top = $('#top').getBoundingClientRect();
@@ -193,7 +209,7 @@ async (first) => {
     await page.emulateMedia({ reducedMotion: 'reduce' }); await load(); const still = await page.evaluate(() => T); await wait(300);
     ok('reduced motion: nothing moves by itself', still === await page.evaluate(() => T)); await page.locator(`.house[data-i="${await index('Tests')}"]`).click(); await wait(200); ok('reduced motion: opens at once', await page.evaluate(() => open == LAB));
     await page.emulateMedia({ reducedMotion: null });
-    await load(); await page.evaluate(() => { const k = document.createElement('canvas'), n = Object.keys(PLACES); k.width = 540; k.height = 340; const c = k.getContext('2d'); c.fillStyle = '#b6ecae'; c.fillRect(0, 0, 540, 340); n.forEach((l, i) => { const x = 62 + i % 5 * 106, y = 58 + (i / 5 | 0) * 80; place(c, l, 'solid', x, y); alive(c, l, x, y, 3000); }); k.style.cssText = 'position:fixed;left:0;top:0;width:1440px;height:907px;z-index:99;image-rendering:pixelated'; document.body.append(k); });
+    await load(); await page.evaluate(() => { const k = document.createElement('canvas'), n = Object.keys(PLACES); k.width = 660; k.height = 412; const c = k.getContext('2d'); c.fillStyle = '#b6ecae'; c.fillRect(0, 0, 660, 412); n.forEach((l, i) => { const x = 58 + i % 6 * 108, y = 58 + (i / 6 | 0) * 80; place(c, l, 'solid', x, y); alive(c, l, x, y, 3000); }); k.style.cssText = 'position:fixed;left:0;top:0;width:1440px;height:899px;z-index:99;image-rendering:pixelated'; document.body.append(k); });
     await shot('places'); ok('places: ' + await page.evaluate(() => Object.keys(PLACES).length), true);
     }),
     part('the top bar', async ({ page, ok, shot, wait, until, load }) => {  // in every width; nothing moves or wraps when someone points at a house
@@ -225,6 +241,32 @@ async (first) => {
       const spot = await page.evaluate(() => { const r = $$('.house').map(b => b.getBoundingClientRect()).find(r => r.top > 100 && r.bottom < 600); return [r.left + 20, r.top + 8]; });
       await page.touchscreen.tap(...spot); await page.waitForTimeout(700); await shot('phone-open');
       ok('a tap opens the panel and lights the links', await page.evaluate(() => open !== null && !near && $$('.house.me').length == 1)); await context.close();
+    }),
+    part('the walk', async tools => {
+      const { page, ok, wait, until, load, state } = tools, { arrived } = walking(tools);
+      await load(); ok('no walk in the story: no button', await page.locator('#follow').isHidden());
+      await load(1440, 900, 'hub'); await page.locator('#follow').click(); await arrived(); await page.locator('#next').click(); await arrived();
+      await page.keyboard.press('ArrowRight'); ok('arrow keys in the card: next', await page.evaluate(() => tour == 2)); await page.keyboard.press('ArrowLeft'); await arrived(); ok('and back', await page.evaluate(() => tour == 1));
+      await page.locator('.house', { hasText: 'Calendar' }).hover(); await wait(500); ok('pointing still lights links', await page.evaluate(() => !!$('.house.needs,.house.helps'))); await page.mouse.move(5, 400); await wait(400);
+      await page.locator('.house', { hasText: 'Calendar' }).click(); await until(() => open !== null && !move); ok('a click opens the house and hides the card', await page.locator('#tour').isHidden() && await page.locator('#follow').isHidden()); await page.locator('#shut').click(); await until(() => open === null); await arrived();
+      ok('after closing, the walk goes on where it was', await page.evaluate(() => tour == 1 && here == W[1].i && !$('#tour').hidden)); ok('footsteps lie on the grass', await page.evaluate(() => !!track && track.length > 20));
+      state.live = { live: true, now: { name: await page.evaluate(() => F[W[4].i].name), file: 'x', at: Date.now() / 1000 }, started: {}, changed: {}, unknown: [], problem: '' }; await wait(1800); ok('work of Claude does not pull the character away', await page.evaluate(() => now >= 0 && here == W[1].i));
+      let loads = 0; page.on('load', () => loads++); state.live = { ...state.live, now: null, story: 'another' }; await wait(3200); ok('a new story: the walk is still at the same stop ' + loads, loads == 1 && await page.evaluate(() => tour == 1 && here == W[1].i && !$('#tour').hidden)); state.live = null;
+      await page.keyboard.press('Escape'); ok('Escape ends it', await page.evaluate(() => tour < 0 && $('#tour').hidden));
+      await page.emulateMedia({ reducedMotion: 'reduce' }); await load(1440, 900, 'hub'); await page.locator('#follow').click(); await wait(200); ok('reduced motion: there at once', await page.evaluate(() => !walk && here == W[0].i && cur.every(p => p.a == 1 || p.a < .35))); await page.emulateMedia({ reducedMotion: null });
+    }),
+    part('walk 1440', follow(1440, 900, 'hub')), part('walk 390', follow(390, 844, 'thirty')), part('walk 1280', follow(1280, 720, 'five')), part('walk 850', follow(850, 700, 'long')),
+    part('new flags', async ({ page, ok, shot, wait, until, load, opened }) => {  // houses that changed since the reader last looked
+      const flags = () => page.evaluate(() => F.flatMap((f, i) => f.fresh ? [i] : [])), store = f => page.evaluate(f => { const k = 'explain seen ' + location.pathname, s = JSON.parse(localStorage.getItem(k)); new Function('s', f)(s); localStorage.setItem(k, JSON.stringify(s)); }, f);
+      await load(1440, 900, 'hub'); ok('the first visit: nothing is new', !(await flags()).length && !(await page.locator('#sum').textContent()).includes('new'));
+      const [a, b] = await page.evaluate(() => [F[2].name, F[5].name]); await store(`s[${JSON.stringify(a)}] = 'old'; delete s[${JSON.stringify(b)}]`); await load(1440, 900, 'hub'); await shot('flags');
+      ok('a changed and an added house have a flag', (await flags()).join() === '2,5' && (await page.locator('#sum').textContent()).endsWith(', 2 new') && await page.evaluate(() => [2, 5].every(i => $$('.house')[i].getAttribute('aria-label').includes('new since you last looked')) && !$$('.house')[1].getAttribute('aria-label').includes('new since')));
+      ok('the flag is on the picture', await page.evaluate(() => { const red = i => { const d = cx.getImageData(Math.round(cur[i].x / S + F[i].w / 2) - 14, Math.round(cur[i].y / S) - 14, 24, 14).data; let n = 0; for (let p = 0; p < d.length; p += 4) if (d[p] == 0xe0 && d[p + 1] == 0x2f && d[p + 2] == 0x3a) n++; return n; }; return red(2) > 40 && red(5) > 40 && red(1) == 0; }));
+      await page.locator('.house[data-i="2"]').click(); await opened(); ok('its panel says so', (await page.locator('.fresh').locator('visible=true').textContent()) === 'Changed since you last looked.'); await page.locator('#shut').click(); await wait(600);
+      ok('once read, the flag is gone', (await flags()).join() === '5'); await load(1440, 900, 'hub'); ok('also after loading again', (await flags()).join() === '5');
+      await page.locator('.house[data-i="5"]').click(); await opened(); ok('an added house is new', (await page.locator('.fresh').locator('visible=true').textContent()) === 'New since you last looked.'); await page.locator('#shut').click(); await wait(500);
+      await store('for (const k in s) s[k] = 1'); await load(1440, 900, 'hub'); await page.locator(`.house[data-i="${await page.evaluate(() => TOWN)}"]`).click(); await wait(600); await page.getByRole('button', { name: 'Mark all as seen' }).click(); ok('all at once from the village square', !(await flags()).length && !(await page.locator('.fresh').locator('visible=true').count())); await load(1440, 900, 'hub'); ok('and they stay seen', !(await flags()).length);
+      await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('refused'); } })); await load(1440, 900, 'hub'); ok('a browser that refuses to remember: no flags, no trouble', !(await flags()).length && await page.evaluate(() => $$('.house').length == F.length));
     }),
     part('1440x900', overlap(1440, 900)), part('1280x720', overlap(1280, 720)), part('390x844', overlap(390, 844)),
   ]);

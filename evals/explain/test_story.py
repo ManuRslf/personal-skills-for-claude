@@ -423,5 +423,69 @@ class ReasonTest(unittest.TestCase):
         self.assertEqual(self.features(out)["Search"]["used_by"], ["Basket", "Dark mode"])
 
 
+
+WALK = """## Follow one use
+1. Search: you type a word
+   and pick a thing
+2. Basket: it is in your basket
+3. Search: you look for the next one
+
+"""
+WALKED = GOOD.replace("## Features\n", WALK + "## Features\n")
+
+
+class WalkTest(unittest.TestCase):
+    """One common use, as stops on the map."""
+
+    def problems(self, text):
+        return [p for p in story.problems(text, "/nowhere") if story.MISSING not in p]
+
+    def test_stops_are_read_in_order(self):
+        self.assertEqual(story.walk(story.parse(WALKED)), [("Search", "you type a word and pick a thing"), ("Basket", "it is in your basket"),
+                                                           ("Search", "you look for the next one")])
+        self.assertEqual(story.walk(story.parse(GOOD)), [])
+        self.assertEqual((self.problems(WALKED), self.problems(GOOD)), ([], []))
+
+    def test_a_name_with_a_colon(self):
+        text = WALKED.replace("### Search", "### Search: fast").replace("needs Search", "needs Search: fast").replace("Search: you", "Search: fast: you")
+        self.assertEqual([name for name, _ in story.walk(story.parse(text))], ["Search: fast", "Basket", "Search: fast"])
+
+    def test_a_stop_that_is_no_feature_is_a_problem(self):
+        found = self.problems(WALKED.replace("2. Basket:", "2. Castle:"))
+        self.assertEqual(found, ["Follow one use: a stop does not start with the name of a feature and a colon: Castle: it is in your basket"])
+        self.assertEqual(len(self.problems(WALKED.replace("2. Basket: it", "2. Basket it"))), 1)
+
+    def test_the_section_has_its_place(self):
+        wrong = GOOD.replace("## Shared pieces\n", WALK + "## Shared pieces\n")
+        self.assertIn("section out of order", str(self.problems(wrong)))
+
+    def test_set_walk(self):
+        steps = [("Search", "you type a word"), ("Basket", "you see  the\ntotal")]
+        for text in (GOOD, WALKED):
+            out = story.set_walk(text, steps)
+            self.assertEqual(story.walk(story.parse(out)), [("Search", "you type a word"), ("Basket", "you see the total")])
+            self.assertEqual(self.problems(out), [])
+            self.assertLess(out.index("## In short"), out.index("## Follow one use"))
+            self.assertLess(out.index("## Follow one use"), out.index("## Features"))
+        for wrong in ([("Search", "x")], [("Search", "x"), ("Castle", "y")], [("Search", "x"), ("Basket", " ")], [("Search", "x"), ("Gift cards", "y")]):
+            with self.assertRaises(ValueError):
+                story.set_walk(GOOD, wrong)
+
+    def test_a_removed_feature_leaves_the_walk(self):
+        out = story.remove_feature(WALKED, "Search")
+        self.assertEqual(self.problems(out), [])
+        self.assertEqual(story.walk(story.parse(out)), [("Basket", "it is in your basket")])
+        self.assertNotIn("Follow one use", story.remove_feature(out, "Basket"))
+
+    def test_the_own_text_of_a_feature(self):
+        """What a reader would read again: not its links, its group or its place."""
+        def own(text):
+            return [story.own_text(f) for f in story.parse(text)["features"]]
+        same = GOOD.replace("used by Basket", "used by Basket, Gift cards").replace("**Looks like:** library\n", "**Looks like:** school\n**Group:** Find\n")
+        self.assertEqual(own(same), own(GOOD))
+        self.assertNotEqual(own(GOOD.replace("a box to look", "a field to look"))[0], own(GOOD)[0])
+        self.assertNotEqual(own(GOOD.replace("**Status:** cooking", "**Status:** built"))[1], own(GOOD)[1])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -92,9 +92,10 @@ def feature_text(i, links, group, dice, why):
     return "\n".join([*lines, f"**Linked to:** {linked or 'nothing'}"])
 
 
-def story_text(features, links, groups=None, tests=True, seed=1, why=False):
+def story_text(features, links, groups=None, tests=True, seed=1, why=False, walk=()):
     """A complete story. `links`: how many, or [(a, b)] with 'a needs b' as numbers of features.
-    `groups`: how many, or their names; None writes no Group lines. `why`: the links say what they bring."""
+    `groups`: how many, or their names; None writes no Group lines. `why`: the links say what they bring.
+    `walk`: the features of one use, in order."""
     if features > len(FEATURES):
         raise ValueError(f"there are only {len(FEATURES)} made-up features")
     dice = random.Random(seed)
@@ -104,6 +105,7 @@ def story_text(features, links, groups=None, tests=True, seed=1, why=False):
     parts = ["# Garden planner, explained",
              "## In short\nPlan your garden on a map, and see every day what there is to do. It is a website for "
              "people with a garden, a balcony or a few pots.",
+             *["## Follow one use\n" + "\n".join(f"{k}. {FEATURES[i][0]}: {FEATURES[i][2]}" for k, i in enumerate(walk, 1))] * bool(walk),
              "## Features", *[feature_text(i, links, mine[i], dice, why) for i in range(features)],
              "## Shared pieces\n- `garden/saved/`: everything you save, one file per garden.",
              "## Everything else\n" + "- **Tests:** we test cases such as an empty garden, a wrong password or a "
@@ -124,11 +126,11 @@ def long_words(text):
 SHAPES = {
     "none": lambda: story_text(0, 0, tests=False),
     "one": lambda: story_text(1, 0, groups=1),
-    "five": lambda: story_text(5, 5, groups=2),
-    "hub": lambda: story_text(14, hub_links(), groups=4, why=True),
+    "five": lambda: story_text(5, 5, groups=2, walk=[0, 1, 2]),
+    "hub": lambda: story_text(14, hub_links(), groups=4, why=True, walk=[12, 0, 1, 7, 2, 0, 13]),
     "hub-old": lambda: story_text(14, hub_links()),
-    "long": lambda: long_words(story_text(14, hub_links(), groups=4, why=True)),
-    "thirty": lambda: story_text(30, 70, groups=6, why=True),
+    "long": lambda: long_words(story_text(14, hub_links(), groups=4, why=True, walk=[12, 0, 1, 7, 2, 0, 13])),
+    "thirty": lambda: story_text(30, 70, groups=6, why=True, walk=[12, 0, 1, 2, 13, 27, 20]),
 }
 
 

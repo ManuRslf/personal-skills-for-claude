@@ -89,7 +89,7 @@ const at = i => near ? near.spots[i] : whole.spots[i];
 const busy = i => F[i].st == 'cooking' || F[i].work || (i == now && !F[i].place);
 const stand = i => { const [x, y] = at(i); return [x + (F[i].look == 'town' ? 16 : 24), y + 35]; };
 function room() {
-  const side = open !== null && !small() ? SIDE : 0, low = open !== null && small() ? innerHeight * .62 : LOW;
+  const side = open !== null && !small() ? SIDE : 0, low = open !== null ? small() ? innerHeight * .62 : LOW : tour >= 0 ? tall + 26 : LOW;
   return [innerWidth - side, innerHeight - low - TOP];
 }
 function arrange(smooth) {  // everything gets its place; `smooth` lets the houses glide there
@@ -97,7 +97,7 @@ function arrange(smooth) {  // everything gets its place; `smooth` lets the hous
   whole = wholeMap(F, D.groups, { w: innerWidth, h: innerHeight - TOP - LOW });
   near = open !== null && !F[open].place && !small() ? closeUp(open, needs(open), helps(open), { w: innerWidth - SIDE, h: innerHeight - TOP - LOW }, E.some(e => e.why && (e.a == open || e.b == open))) : null;
   if (near && (near.w * near.S > innerWidth - SIDE || near.h * near.S > innerHeight - TOP - LOW)) near = null;  // no room: the lit map and the lists in the panel
-  scene = near || whole; S = scene.S; walk = null;
+  scene = near || whole; S = scene.S; walk = track = null;
   pan = begin && here == TOWN && whole.h * S > innerHeight - TOP - LOW ? Object.assign([0, 0], { start: 1 }) : null;  // a high map starts at the top
   cv.width = Math.ceil(innerWidth / S); cv.height = Math.ceil(innerHeight / S);
   cv.style.width = cv.width * S + 'px'; cv.style.height = cv.height * S + 'px';
@@ -166,6 +166,7 @@ F.forEach((f, i) => {
   $(`#text>article[data-i="${i}"] .looks`).textContent = PLACES[f.look].slice(0, 2).join(': ');
 });
 let quiet = false;
+const W = D.walk || []; let tour = -1, track = null, tall = 0;  // one use, stop by stop: where the reader is (-1: not walking), the way there, how high the card is
 function reach(i) {  // bring a house into the window
   const [w, h] = room(), p = cur[i], half = f => f.w / 2 * S;
   if (at(i) && (p.x < half(F[i]) || p.x > w - half(F[i]) || p.y < TOP + 20 * S || p.y + 60 * S > TOP + h)) pan = [at(i)[0] - w / S / 2, at(i)[1] + 26 - h / S / 2];
@@ -178,7 +179,7 @@ function point(i) {  // the light goes out a little later, so that it doesn't fl
 }
 function shown() {  // the house whose links are lit on the whole map
   const me = near ? -1 : open !== null && !F[open].place ? open : over;
-  if (me < 0 || F[me].place) return null;
+  if (me < 0 || F[me].place) return tour < 0 || open !== null ? null : { me: W[tour].i, how: Object.fromEntries(W.map(w => [w.i, 'stop']).filter(([i]) => i != W[tour].i)), weak: [], tour: true };
   const how = linked(me), most = main(me);
   return { me, how, weak: Object.keys(how).map(Number).filter(k => !most.includes(k)) };
 }
@@ -187,22 +188,23 @@ function count() {
     const list = real.filter(f => f.st == s);
     list.forEach(() => { const i = document.createElement('i'); i.className = s; $('#bar').append(i); });
     return `${list.length} ${s}`;
-  }).join(', ');
+  }).join(', ') + (real.some(f => f.fresh) ? `, ${real.filter(f => f.fresh).length} new` : '');
   $('#bar').classList.toggle('many', real.length > 22);
 }
 function tell() {  // the names: their color, the small second line, and the sentence at the top
   const lit = shown(), how = lit ? lit.how : near ? linked(open) : {};
   $$('#names>button').forEach((b, i) => {
+    const stops = lit && lit.tour ? W.flatMap((w, k) => w.i == i ? [k + 1] : []).join(' and ') : '';
     const f = F[i], weak = !!lit && lit.weak.includes(i), why = near && near.why && how[i] && i != now ? reason(open, i) : '', extra = i == now ? 'Claude is working here' : f.changed.length ? 'changed' : i == TOWN ? 'village square' : star(i) && !near ? `★ helps ${helps(i).length} others` : '';
     b.className = `house px ${f.st} ${how[i] || ''}${weak ? ' weak' : ''}${lit && lit.me == i ? ' me' : ''}${star(i) && !near ? ' star' : ''}`;
     b.setAttribute('aria-pressed', i === open);
-    b.setAttribute('aria-label', `${f.name}${f.place ? '' : ', ' + f.st}, looks like a ${PLACES[f.look][0].toLowerCase()}${how[i] ? ', ' + (why || bond(how[i], lit ? lit.me : open, i)) : star(i) ? `, helps ${helps(i).length} others` : ''}`);
-    $('em', b).textContent = why || (lit && how[i] && !weak || near && how[i] == 'both' ? bond(how[i], lit ? lit.me : open, i) : extra);
+    b.setAttribute('aria-label', `${f.name}${f.place ? '' : ', ' + f.st}, looks like a ${PLACES[f.look][0].toLowerCase()}${f.fresh ? ', new since you last looked' : ''}${stops ? ', stop ' + stops : how[i] ? ', ' + (why || bond(how[i], lit ? lit.me : open, i)) : star(i) ? `, helps ${helps(i).length} others` : ''}`);
+    $('em', b).textContent = stops ? 'stop ' + stops : why || (lit && how[i] && !weak || near && how[i] == 'both' ? bond(how[i], lit ? lit.me : open, i) : extra);
   });
-  const hud = $('#hud'), talk = !!lit && open === null && !small();
+  const hud = $('#hud'), talk = !!lit && !lit.tour && open === null && !small();
   if (talk && !hud.classList.contains('lit')) hud.style.minWidth = hud.offsetWidth + 'px'; else if (!talk) hud.style.minWidth = '';  // so that nothing next to it moves
   hud.classList.toggle('lit', talk); $('#line').hidden = !talk;
-  if (lit) {
+  if (lit && !lit.tour) {
     say('');
     const key = (kind, n) => { const s = document.createElement('span'); s.className = 'key ' + kind; s.textContent = n ? `${kind} ${n}` : kind == 'needs' ? 'needs nothing' : 'nothing needs it'; return s; };
     const line = $('#line'); line.replaceChildren(F[lit.me].name + ' ', key('needs', needs(lit.me).length), ' and ', key('helps', helps(lit.me).length));
@@ -253,11 +255,25 @@ function route(a, b) {  // shortest way around the houses and trees, on a grid o
   const o = straight([s], [...mid, t]);
   return o.map((p, i) => { const r = Math.min(6, i, o.length - 1 - i), z = o.slice(i - r, i + r + 1), x = z.reduce((n, p) => n + p[0], 0) / z.length, y = z.reduce((n, p) => n + p[1], 0) / z.length; return [x, y]; });
 }
+function stop(k) {  // go to this stop of the walk; -1 ends it
+  const was = tour; tour = k; say(''); begin = false; pan = null;
+  if (k >= 0) {
+    const i = W[k].i, past = W.slice(0, k).map(w => w.i), b = document.createElement('b');
+    b.textContent = F[i].name;
+    $('#stop').replaceChildren(b, W[k].say, ...E.filter(e => e.a == i && e.why && past.includes(e.b)).slice(0, 2).map(e => { const s = document.createElement('span'); s.textContent = `${F[e.b].name} gives it ${e.why}.`; return s; }));
+    $('#where').textContent = `${k + 1} of ${W.length}`; $('#prev').disabled = !k; $('#next').textContent = k == W.length - 1 ? 'Done' : 'Next';
+  }
+  card(); if (k >= 0 && open === null) { if (W[k].i != here) travel(W[k].i); if (was < 0) $('#next').focus({ preventScroll: true }); } else if (was >= 0 && open === null) $('#follow').focus({ preventScroll: true });
+  tell();
+}
+function card() {
+  $('#tour').hidden = tour < 0 || open !== null; $('#follow').hidden = W.length < 2 || tour >= 0 || open !== null; tall = $('#tour').offsetHeight;
+}
 function travel(i) {
   if (pan && pan.start) pan = null;
   const r = i == here || calm ? [] : route(here, i);
   here = i; tell();
-  walk = r.length > 1 ? { r, at: 0, v: Math.max(75, r.length / 1.7) } : null;
+  walk = r.length > 1 ? { r, at: 0, v: Math.max(75, r.length / 1.7) } : null; track = tour >= 0 && walk ? r : null;
 }
 
 // ---- the panel
@@ -266,11 +282,30 @@ function show(i, focus = true, smooth = true) {
   $$('#text>article').forEach(a => a.hidden = a.dataset.i != i);
   $('#panel').classList.remove('shut'); $('#mark').className = 'px ' + f.st; $('#mark').hidden = !!f.place; $('#mark span').textContent = f.st;
   $('#text').scrollTop = 0; if (focus) $(`#text>article[data-i="${i}"] h2`).focus({ preventScroll: true });
-  arrange(smooth); stage();
+  arrange(smooth); stage(); card(); read(i);
 }
 function shut() {
-  const i = open; open = null; over = -1; $('#panel').classList.add('shut'); arrange(true);
+  const i = open; open = null; over = -1; $('#panel').classList.add('shut'); arrange(true); card(); if (tour >= 0) stop(tour);
   quiet = true; $(`.house[data-i="${i}"]`).focus({ preventScroll: true }); quiet = false;
+}
+// ---- what changed since the reader last looked: this browser remembers which text of each house was read
+const SEEN = 'explain seen ' + location.pathname;
+let known = null;
+function remember() { try { localStorage.setItem(SEEN, JSON.stringify(known)); } catch (e) { /* then there are no flags */ } }
+function wake() {
+  try { known = JSON.parse(localStorage.getItem(SEEN)); } catch (e) { /* as on a first visit */ }
+  const first = !known; known = Object.fromEntries(real.map(f => [f.name, first ? f.mark : known[f.name]]));
+  real.forEach(f => { f.fresh = known[f.name] == f.mark ? '' : known[f.name] ? 'Changed' : 'New'; }); if (first) remember();
+}
+function read(i) {  // its text is open now
+  const f = F[i], a = $(`#text>article[data-i="${i}"]`), list = i == TOWN ? real.filter(f => f.fresh) : f.fresh ? [f] : [];
+  const old = $('.fresh', a); if (old) old.remove();
+  if (!list.length) return;
+  const p = document.createElement('p'); p.className = 'note fresh'; $('h2', a).after(p);
+  const done = () => { list.forEach(f => { f.fresh = ''; known[f.name] = f.mark; }); remember(); count(); tell(); };
+  if (i != TOWN) { p.textContent = f.fresh + ' since you last looked.'; return done(); }
+  const b = document.createElement('button'); b.textContent = 'Mark all as seen'; b.onclick = () => { done(); p.remove(); $('h2', a).focus({ preventScroll: true }); };
+  p.append(`New or changed since you last looked: ${many(list.map(f => f.name))}.`, b);
 }
 const shot = $('#shot'), sc = shot.getContext('2d');
 function stage() {
@@ -312,7 +347,7 @@ function fresh() {  // which house Claude works on; after ten quiet minutes nobo
   now = n && Date.now() / 1000 - n.at < 600 ? (n.lab ? LAB : real.findIndex(f => f.name == n.name)) : -1;
   if (now != was) tell();
 }
-function follow() { if (now >= 0 && now != here && open === null) { say(''); travel(now); } }
+function follow() { if (now >= 0 && now != here && open === null && tour < 0) { say(''); travel(now); } }
 function keep(key, value) {  // survives loading the page again; some browsers refuse, then the page just starts fresh
   try { if (value === undefined) return JSON.parse(sessionStorage.getItem('explain ' + key)); sessionStorage.setItem('explain ' + key, JSON.stringify(value)); } catch (e) { return null; }
 }
@@ -320,7 +355,7 @@ function again(story) {
   keep('tried', story);
   if (keep('tried') != story) return;
   const pane = open !== null && $$('[role=tab]', $(`#text>article[data-i="${open}"]`)).findIndex(t => t.getAttribute('aria-selected') == 'true');
-  keep('view', { here: F[here].name, pan: pan && !pan.start && open === null ? [...pan] : null, open: open === null ? null : F[open].name, pane, scroll: $('#text').scrollTop });
+  keep('view', { tour, here: F[here].name, pan: pan && !pan.start && open === null ? [...pan] : null, open: open === null ? null : F[open].name, pane, scroll: $('#text').scrollTop });
   location.reload();
 }
 function ask() { const s = document.createElement('script'); s.src = 'live.js?' + Date.now(); s.onload = s.onerror = () => s.remove(); document.head.append(s); }
@@ -333,6 +368,7 @@ function house(c, i, x, y, mark, thin) {
   if (f.st == 'built' && f.look != 'town' && !b) put(c, TREE, x - f.w / 2 + 3, y + 6);
   place(c, f.look, KIND[f.st], x + (b ? 9 : w), y + (b ? 23 : 28));
   if (b) builder(c, x - 11, y + 37, T); else if (f.st != 'planned') alive(c, f.look, x + w, y + 28, T + i * 700);
+  if (f.fresh) pennant(c, x + f.w / 2 - 11, y - 11, T);
 }
 function frame(time) {
   requestAnimationFrame(frame);
@@ -350,10 +386,11 @@ function frame(time) {
   const c = cx, ox = Math.round(-cam[0]), oy = Math.round(-cam[1]), lit = shown();
   c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = grass; c.translate(ox, oy); c.fillRect(-ox, -oy, cv.width, cv.height); c.translate(-ox, -oy);
   c.globalAlpha = fade; c.drawImage(back.image, ox - back.w, oy - back.h); c.globalAlpha = 1;
+  if (track && !move) track.forEach((p, i) => { if (i % 6 == 3 && (!walk || i < walk.at)) dot(c, 'rgba(60,40,20,.45)', p[0] - cam[0] + (i % 12 > 5 ? 1 : -2), p[1] - cam[1], 2, 2); });
   cur.forEach((p, i) => {
     const x = Math.round(p.x / S), y = Math.round(p.y / S);
     if (!p.a || x < -90 || x > cv.width + 90 || y < -70 || y > cv.height + 50) return;
-    const mark = lit && (lit.me == i ? 'me' : lit.how[i]), thin = !!mark && lit.weak.includes(i);
+    const mark = lit && (lit.me == i ? 'me' : lit.tour ? '' : lit.how[i]), thin = !!mark && lit.weak.includes(i);
     if (p.a == 1) return house(c, i, x, y, mark, thin);
     tmp.clearRect(0, 0, 150, 116); house(tmp, i, 75, 46, mark, thin);
     c.globalAlpha = p.a; c.drawImage(tmp.canvas, x - 75, y - 46); c.globalAlpha = 1;
@@ -386,8 +423,9 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[role=tab]'); if (t) tab(t);
 });
 $('#shut').onclick = $('#whole').onclick = shut;
-function pause(on) { calm = on; $('#pause').setAttribute('aria-pressed', on); $('#pause span').textContent = on ? 'Play animation' : 'Pause animation'; }
+function pause(on) { calm = on; $('#pause').setAttribute('aria-pressed', on); $('#pause b').firstChild.data = on ? 'Play' : 'Pause'; $('#pause').title = (on ? 'Play' : 'Pause') + ' animation'; }
 $('#pause').onclick = () => pause(!calm);
+$('#follow').onclick = () => stop(0); $('#leave').onclick = () => stop(-1); $('#prev').onclick = () => stop(Math.max(0, tour - 1)); $('#next').onclick = () => stop(tour == W.length - 1 ? -1 : tour + 1);
 const under = e => cur.findIndex((p, i) => at(i) && Math.abs(e.clientX - p.x) < F[i].w / 2 * S && e.clientY > p.y - 14 * S && e.clientY < p.y + 48 * S);
 addEventListener('pointerdown', e => { if (e.target == cv || e.target.closest('.house')) drag = { x: e.clientX, y: e.clientY, cam: [...cam] }; });
 addEventListener('pointerup', () => setTimeout(() => drag = null));
@@ -410,7 +448,8 @@ cv.onclick = e => {
   if (i >= 0) show(i); else if (open !== null) shut();
 };
 document.addEventListener('keydown', e => {
-  if (e.key == 'Escape' && open !== null) return shut();
+  if (e.key == 'Escape' && (open !== null || tour >= 0)) return open !== null ? shut() : stop(-1);
+  if (tour >= 0 && e.target.closest('#tour') && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); return stop(Math.max(0, Math.min(W.length - 1, tour + (e.key == 'ArrowRight' ? 1 : -1)))); }
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (!d || e.target.closest('#text')) return;
   e.preventDefault();
@@ -422,9 +461,11 @@ document.addEventListener('keydown', e => {
 
 // ---- start, or go on where the page was before it loaded again
 const view = keep('view'), find = name => F.findIndex(f => f.name == name);
-keep('view', null); count(); if (calm) pause(true);
+keep('view', null); wake(); count(); if (calm) pause(true);
 if (view && find(view.here) >= 0) here = find(view.here);
-arrange(false); addEventListener('resize', () => arrange(false));
+if (view && W[view.tour]) here = W[view.tour].i;
+arrange(false); card(); addEventListener('resize', () => { arrange(false); card(); });
+if (view && W[view.tour]) stop(view.tour);
 if (view && view.pan) { pan = view.pan; look(true); }
 if (view && find(view.open) >= 0) {
   show(find(view.open), false, false);

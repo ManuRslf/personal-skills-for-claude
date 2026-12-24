@@ -8,6 +8,7 @@ same NAME...                      these features changed, but their text is stil
 looks NAME=PLACE...               what features look like on the map
 groups "GROUP: NAME, NAME"...     which group of the map features are in
 links "NAME: A (what it gets from A), B (...)"...   why features are linked, the most important first
+walk "NAME: what you do or see there"...   one common use of the project, stop by stop
 tests SENTENCE                    what the tests check, in general terms
 remove NAME                       this feature is gone
 changed                           what changed since the text was written
@@ -40,11 +41,13 @@ OTHER = re.compile(r"(^|/)\.|\.(md|txt|rst|lock|log|toml|ya?ml|ini|cfg|csv|svg|p
                    r"|(^|/)(LICENSE|Makefile|Dockerfile|[^/]*lock[^/]*\.json|package\.json|tsconfig[^/]*\.json)$", re.I)
 # What is remembered between two calls. started: {feature: {at, by: session, files}}; changed: {feature: {file: [first, last]}};
 # unknown: {file: [first, last]}; paths: {feature: its files}; copies: {working copy: what was seen there};
+# asked: which questions for older maps were asked; nudged: how many features there were when Claude was last asked for a walk;
 # lines and own: which lines of the story are known, and which of them the owner added by hand; begun: /explain is busy since.
-EMPTY = {"format": 2, "now": None, "started": {}, "changed": {}, "unknown": {}, "paths": {}, "texts": {}, "copies": {}, "lines": [], "own": [],
-         "seen": "", "begun": 0, "written": 0, "drawn": "", "problem": ""}
+EMPTY = {"format": 2, "now": None, "started": {}, "changed": {}, "unknown": {}, "paths": {}, "told": {}, "copies": {}, "lines": [], "own": [],
+         "asked": 0, "nudged": 1, "seen": "", "begun": 0, "written": 0, "drawn": "", "problem": ""}
 COPY = {"looked": 0, "head": None, "known": {}, "gone": []}
 
+ASKED = 1  # goes up when there is something new to ask about older maps
 NO_MAP = "There is no map here yet. Type /explain to make one."
 
 
@@ -367,14 +370,14 @@ class Map:
         self._story = story.parse(text)["features"]
         s["paths"] = {feature["name"]: feature["paths"] for feature in self.features}
         texts = {}
-        for feature in self.features:  # another link or group doesn't make a text up to date
-            told = {k: lines for k, lines in feature["parts"].items() if k not in ("Linked to", "Group")}
-            texts[feature["name"]] = short(json.dumps(told))
-            if texts[feature["name"]] != s["texts"].get(feature["name"], texts[feature["name"]]):
+        for feature in self.features:  # another link, group or place doesn't make a text up to date
+            texts[feature["name"]] = short(json.dumps(story.own_text(feature)))
+            if texts[feature["name"]] != s["told"].get(feature["name"], texts[feature["name"]]):
                 self.settled(feature["name"])
         for kind in ("started", "changed"):
             s[kind] = {name: files for name, files in s[kind].items() if name in texts}
-        s["texts"] = texts
+        s["told"] = texts
+        s.pop("texts", None)  # of version 2.2 and older
         s["unknown"] = {p: when for p, when in s["unknown"].items() if not self.owners(p)}
         if s["now"] and not s["now"].get("lab") and s["now"]["name"] not in texts:
             s["now"] = None
@@ -416,7 +419,7 @@ class Map:
         s["changed"] = {name: files for name, files in s["changed"].items() if files}
         s["unknown"] = {p: when for p, when in s["unknown"].items() if when[1] > until}
         s["started"] = {name: work for name, work in s["started"].items() if work["at"] > until or not self.built(name)}
-        s.update(written=until, begun=0)
+        s.update(written=until, begun=0, asked=ASKED)
 
     def take_over(self):
         """The explanation of /explain 1.0 becomes the first story; that file itself stays as it is."""
@@ -481,6 +484,29 @@ def unexplained(m):
     return lines
 
 
+def walk_words():
+    return (f'{command("walk")} "<Name>: <what you do or see there>" "<Name>: ..."', "three to seven stops in the order they really happen, only built "
+            "or cooking features, each with one short everyday sentence in the language of the story. Leave it out if no use passes through two features.")
+
+
+def newer(m):
+    """What an older map can get from a newer version. It is asked once; the text of the story is enough to answer."""
+    import story
+    if m.state["asked"] >= ASKED:
+        return []
+    lines, parsed = [], story.parse(m.text())
+    usable = [f for f in parsed["features"] if f["status"] != "planned"]
+    if len(usable) > 1 and not story.walk(parsed):
+        how, rules = walk_words()
+        lines += [f"Show one common use as a walk over the map: {how}", f"Take {rules}", "What there is, no need to open code:",
+                  *(f"{f['name']}: {' '.join(f['parts'].get('What you see', []))}" for f in usable)]
+    if parsed["features"]:
+        lines += [f'There are new places. Only where one fits clearly better than what a feature has: {command("looks")} "Name=place" ...',
+                  "Now: " + ", ".join(f"{f['name']}={f['looks']}" for f in parsed["features"]),
+                  re.search(r"^Places: .*?(?=\n\n|\Z)", GUIDE.read_text(encoding="utf-8"), re.S | re.M)[0]]
+    return lines
+
+
 def begin(folder):
     main, top, _ = folders(folder)
     if main in (Path.home(), Path(main.anchor)):
@@ -498,9 +524,9 @@ def begin(folder):
                  and os.lstat(top / p).st_mtime > m.state["written"]] if m.state["written"] else []
         lines += [f"documents changed: {', '.join(plans)}"] if plans else []
         lines += [m.state["problem"]] if m.state["problem"] else []
-        asked = [lines for lines in (places(m), ungrouped(m), unexplained(m)) if lines]
-        together = ["Run these commands as one, joined with &&."] if len(asked) > 1 else []
-        m.state["begun"] = time.time()
+        asked = [lines for lines in (places(m), ungrouped(m), unexplained(m), newer(m)) if lines]
+        together = ["Run these commands as one, joined with &&."] if len(asked) > 1 or asked and asked[0][0].startswith("Show one") else []
+        m.state.update(begun=time.time(), asked=ASKED)
     return "\n".join([f"Later run. The story is {story_file}, written {f'from commit {commit}' if commit else 'without git'}.",
                       *(lines or ["Nothing changed since."]), *together, *sum(asked, [])])
 
@@ -638,6 +664,9 @@ def guide(m):
     if not m.story_file.exists():
         return rules
     tests = [line for line in story.parse(m.text())["sections"].get("Everything else", []) if story.TEST_LINE.match(line)]
+    stops = [name for name, _ in story.walk(story.parse(m.text()))]
+    if stops:
+        tests.append(f"The walk on the map: {' > '.join(stops)}. When a feature you finish belongs in it, send all stops again: {walk_words()[0]}")
     return "\n".join([rules, "On the map now:", story.show(m.text(), []).split("## Features\n")[1].split("\n\n")[0] or "no features", *tests])
 
 
@@ -664,6 +693,12 @@ def write(m, text):
     m.change(new)
     for name in names:
         m.settled(name)
+    usable = sum(f["status"] != "planned" for f in m.features)
+    if names and usable >= 2 * m.state["nudged"] and not story.walk(story.parse(new)):
+        m.state["nudged"] = usable
+        how, rules = walk_words()
+        return f"Written. If there is a common use now that passes through several features, show it as a walk over the map: {how} Take {rules}"
+    return ""
 
 
 def run(name, args):
@@ -687,7 +722,7 @@ def run(name, args):
             m.state["started"].setdefault(m.known_name(*args), {"at": time.time(), "by": os.environ.get("CLAUDE_CODE_SESSION_ID", ""), "files": []})
             m.state["now"] = {"name": args[0], "file": "", "at": round(time.time()), "lab": False}
         elif name == "write":
-            write(m, sys.stdin.read())
+            return "\n".join(filter(None, [write(m, sys.stdin.read()), m.state["problem"]]))
         elif name == "same":
             for feature in [m.known_name(a) for a in args]:
                 m.state["changed"].pop(feature, None)
@@ -706,12 +741,17 @@ def run(name, args):
         elif name == "links":
             wanted = {}
             for word in args or [""]:
-                feature = max((f["name"] for f in m.features if word.startswith(f["name"] + ":")), key=len, default="")
-                why = m.needed(word[len(feature) + 1:]) if feature else {}
+                feature, rest = story.lead(word, [f["name"] for f in m.features])
+                why = m.needed(rest) if feature else {}
                 if not why or not all(why.values()):
                     raise Problem(f'Nothing was changed. Write each feature as "<Name>: <Needed name> (<what it gets from it>), ...", not {word!r}.')
                 wanted[feature] = why
             m.draw(story.set_reasons(m.text(), wanted))
+        elif name == "walk":
+            steps = [story.lead(word, [f["name"] for f in m.features]) for word in args]
+            if not all(feature for feature, _ in steps):
+                raise Problem(f'Nothing was changed. Write each stop as "<Name>: <what you do or see there>". Features: {", ".join(f["name"] for f in m.features)}.')
+            m.draw(story.set_walk(m.text(), steps))
         elif name == "tests":
             m.change(story.set_tests(m.text(), " ".join(args)))
         elif name == "remove":

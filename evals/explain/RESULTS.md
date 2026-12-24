@@ -1,4 +1,58 @@
-# explain v2.2.0: test results
+# explain v2.3.0: test results
+
+Date: 2026-12-24. Claude Code headless, default model (Opus 5.6) at the user's effort setting,
+`--permission-mode auto`, the skill loaded with `--plugin-dir`, each run in a fresh copy of the project.
+
+Why this version: the map showed how features are linked, but not what a normal use of the project looks like.
+Several houses did not fit what their feature does. And after a change, the reader had to find what was new.
+
+Programs: `run_tests.py` (288 tests), `made_up.py`, `browser_check.js` (145 checks in a real, hidden
+browser), `check.py` (format, files, statuses, links, stops of the walk). All pass.
+
+## Runs
+
+All three pass `check.py`. "Total tokens" counts the whole session, as below.
+
+| run | total tokens | written | price | time (s) | the walk Claude chose |
+|---|---:|---:|---:|---:|---|
+| `/explain`, first map of the toy project | 140,371 | 5,675 | $0.33 | 45 | 4 stops, from adding a recipe to the shopping list |
+| `/explain` on a 2.0 map of a real project (14 features, 45 links), nothing else changed | 122,151 | 4,539 | $0.28 | 37 | 7 stops |
+| new project from an agreed plan, live | 355,418 | 8,169 | $0.49 | 63 | 3 stops, two of them in the same house |
+
+## What the numbers support
+
+- **A first map with a walk costs about 4k tokens more:** 140k, against 137k with 2.2.
+- **An older map gets everything that is missing with one command:** groups, reasons, the walk and better houses
+  (8 of 14 features moved to another one). Claude opened no code for it, and no line of the old story was lost
+  (compared by program). It gave 33 of 45 links a reason; the run with 2.2 gave 41. It left out those that the text
+  doesn't explain, most of them links to the settings.
+- **While Claude builds, the walk comes by itself:** the program asks for it once two features can be used. If there
+  is still no walk when their number has doubled, it asks again. In the live run Claude added it with one extra command.
+- **The live run used more tokens than with 2.1** (355k against 310k). One run each, so how much of that comes from
+  the walk is not known.
+- All 14 stops of the three walks were walked in the browser: right house, in sight, right text.
+
+## What changed on the map, each with a check that failed first
+
+- "Follow one use": the character walks from stop to stop and leaves footsteps. A card says what you do or see
+  there, and what this stop gets from earlier ones. Houses that are not on the way fade. Back, Next, the arrow keys
+  and Escape work, and a map that is redrawn during the walk keeps its place.
+- Nine new buildings: observatory, signpost, clock tower, workshop, bridge, guardhouse, market, gallery, belfry.
+  The rule is now "what the feature does for its user, not a word in its name".
+- A red flag on houses that are new or whose text changed since the reader last looked. Opening the house takes it
+  away, and so does "Mark all as seen". The browser remembers it, so it costs no tokens. On a first visit there are no flags.
+- A stop that names an unknown feature is reported as a problem. Removing a feature also removes its stops.
+
+## Not measured
+
+- If the walk is really the most common use: Claude chooses it from the code or the story.
+- The second time the program asks for a walk: covered by a test, not by a real session.
+- If Claude keeps an existing walk up to date when a project grows a lot.
+- The flags across days of real use, and in a browser that forgets pages when it closes (then no flags appear).
+- Browsers other than Chrome. Systems other than Linux. One run each.
+- No fresh reviewer read this version.
+
+# explain v2.2.0: test results (older)
 
 Date: 2026-12-24. Claude Code headless, default model (Opus 5.6) at the user's effort setting,
 `--permission-mode auto`, the skill loaded with `--plugin-dir`, each run in a fresh copy of the project.

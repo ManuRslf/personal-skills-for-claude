@@ -64,6 +64,23 @@ class PageTest(unittest.TestCase):
         self.assertEqual(set(read.articles), {"0", "1", "2", "3"})
         self.assertEqual(data["edges"], [{"a": 1, "b": 0}, {"a": 2, "b": 1}])
 
+    def test_the_walk_is_in_the_page(self):
+        walk = "## Follow one use\n1. Search: you type a `word`\n2. Gift cards: later\n3. Basket: you see <b>it</b>\n\n"
+        out, data, read = self.made(GOOD.replace("## Features\n", walk + "## Features\n"))
+        self.assertEqual(data["walk"], [{"i": 0, "say": "You type a word."}, {"i": 1, "say": "You see <b>it</b>"}])  # what is only planned can't be used yet
+        self.assertNotIn("Follow one use", read.articles["3"])
+        self.assertNotIn("<b>it</b>", out)
+        self.assertEqual(self.made()[1]["walk"], [])
+
+    def test_the_mark_of_a_feature_changes_with_its_own_text_only(self):
+        def marks(text):
+            return [f.get("mark") for f in self.made(text)[1]["feats"]]
+        self.assertEqual(marks(GOOD)[3], None)
+        self.assertEqual(marks(GOOD.replace("used by Basket", "used by Basket, Gift cards")), marks(GOOD))
+        changed = marks(GOOD.replace("a box to look", "a field to look"))
+        self.assertNotEqual(changed[0], marks(GOOD)[0])
+        self.assertEqual(changed[1:], marks(GOOD)[1:])
+
     def test_the_panel_says_why_features_are_linked(self):
         text = GOOD.replace("needs Search;", "needs Search (the <b>thing</b> you picked);").replace("needs Basket", "needs Basket (the total)")
         out, data, _ = self.made(text)
