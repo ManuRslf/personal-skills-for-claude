@@ -114,6 +114,88 @@ def story_text(features, links, groups=None, tests=True, seed=1, why=False, walk
     return story.sign("\n\n".join(parts) + "\n", "4be1a20", "2026-12-24")
 
 
+RECIPES = """# recipe-box, explained
+
+## In short
+A small program that keeps your recipes in one place. You use it by typing numbers in a menu.
+
+## Features
+
+### Recipe collection
+**Status:** built
+**Looks like:** storehouse
+**Group:** Keep and find your recipes
+**What you see:** you add a recipe with its title and ingredients, and it is still there next time.
+**Where it lives:**
+- `recipes/add.py`: adds a recipe
+- `recipes/store.py`: keeps the recipes in a file
+**What happens:**
+1. You type a title and the ingredients (`app.py`)
+2. The recipe is checked and saved (`recipes/add.py`)
+**Choices made in the code:**
+- Recipes without a title are refused. To change this: `recipes/add.py`
+**Linked to:** needs nothing; used by Search, Shopping list, Sharing
+
+### Search
+**Status:** built
+**Looks like:** library
+**Group:** Keep and find your recipes
+**What you see:** you type a word and see the recipes that have it.
+**Where it lives:**
+- `recipes/search.py`: finds the recipes
+**What happens:**
+1. You type a word (`app.py`)
+**Choices made in the code:**
+- Capital letters don't matter. To change this: `recipes/search.py`
+**Linked to:** needs Recipe collection
+
+### Shopping list
+**Status:** cooking
+**Looks like:** market
+**Group:** Shop and share
+**What you see:** you name some recipes and get one list of what to buy.
+**Where it lives:**
+- `shopping/`: makes the list
+**What happens:**
+1. You type the titles (`app.py`)
+2. The ingredients are put together (`shopping/list.py`)
+**Choices made in the code:**
+- The same thing twice is listed once. To change this: `shopping/list.py`
+**Still to come:**
+- Adding up the amounts
+**Linked to:** needs Recipe collection
+
+### Sharing
+**Status:** planned
+**Looks like:** postoffice
+**Group:** Shop and share
+**What is planned:** send a recipe to a friend by email.
+**Linked to:** needs Recipe collection, Shopping list
+
+### Colors
+**Status:** built
+**Looks like:** lighthouse
+**Group:** Make it look nice
+**What you see:** a dark or a light look.
+**Where it lives:**
+- `app.py`: the menu
+**What happens:**
+1. The menu is drawn (`app.py`)
+**Choices made in the code:**
+- None found.
+**Linked to:** nothing
+
+## Shared pieces
+- `app.py`: the menu that starts everything.
+
+## Everything else
+- **Tests** (`tests/`): we test cases such as a recipe without a title.
+
+## Not sure
+Nothing.
+"""
+
+
 def long_words(text):
     """The same project, with words in the names that are wider than a house."""
     for short, long in {"Garden map": "Recommendations", "Plant list": "Benutzerverwaltung", "Calendar": "Internationalization",
@@ -124,6 +206,7 @@ def long_words(text):
 
 
 SHAPES = {
+    "map": lambda: story.sign(RECIPES, "4be1a20", "2026-12-24"),  # the small project of make_fixture.sh
     "none": lambda: story_text(0, 0, tests=False),
     "one": lambda: story_text(1, 0, groups=1),
     "five": lambda: story_text(5, 5, groups=2, walk=[0, 1, 2]),

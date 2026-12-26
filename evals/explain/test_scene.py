@@ -323,7 +323,7 @@ class MadeUpTest(unittest.TestCase):
     def test_sizes(self):
         parsed = {name: story.parse(make()) for name, make in made_up.SHAPES.items()}
         self.assertEqual({name: (len(s["features"]), len(story.edges(s))) for name, s in parsed.items()},
-                         {"none": (0, 0), "one": (1, 0), "five": (5, 5), "hub": (14, 45), "hub-old": (14, 45), "long": (14, 45), "thirty": (30, 70)})
+                         {"map": (5, 4), "none": (0, 0), "one": (1, 0), "five": (5, 5), "hub": (14, 45), "hub-old": (14, 45), "long": (14, 45), "thirty": (30, 70)})
         for name in ("five", "hub", "thirty"):
             self.assertEqual({f["status"] for f in parsed[name]["features"]}, {"built", "cooking", "planned"})
 

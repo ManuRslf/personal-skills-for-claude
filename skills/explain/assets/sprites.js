@@ -103,6 +103,22 @@ const LOOP=[[-22,39,1],[-6,40],[12,40,1],[27,37],[30,22,1],[20,8],[-20,8],[-30,2
 const LAP=LOOP.flatMap(([x,y,stop],k)=>{const[a,b]=LOOP[(k+1)%LOOP.length];return[...(stop?[{x,y,a:x,b:y,d:2.4,stop,k}]:[]),{x,y,a,b,d:Math.hypot(a-x,b-y)/15,k}]}),ROUND=LAP.reduce((n,l)=>n+l.d,0);
 const since=k=>LAP.slice(0,LAP.findIndex(l=>l.k==k)).reduce((n,l)=>n+l.d,0);  // when the round is at this corner
 function around(t){t%=ROUND;for(const l of LAP){if(t<l.d){const e=t/l.d;return{x:l.x+(l.a-l.x)*e,y:l.y+(l.b-l.y)*e,step:!l.stop,flip:l.stop?l.x>0:l.a<l.x,asks:l.stop&&l.k!=2&&t>.5}}t-=l.d}return around(0)}
+// Claude at rest: asleep under a blanket that goes up and down, while a few letters z rise; (x, y) is where the feet would be
+const SLEEP=`...kkkkk..............
+..kbbbbbk.............
+.kbbbbbbBk.kkkkkkk....
+kkbbbbssskkcccccccck..
+kckBBssssskttttttttykk
+kccksskkskttttttttttyk
+kccksssssktttttttttttk
+kccckssskkttttttttttk.
+.kkkkkkkkkkkkkkkkkkk..`,ZED=['1111,0010,0100,1111','11111,00010,00100,01000,11111','111111,000011,000110,001100,011000,111111'].map(z=>z.split(','));
+function zed(c,n,x,y){const all=(q,f)=>ZED[n].forEach((r,j)=>[...r].forEach((on,i)=>on=='1'&&f(q,x+i,y+j)));all(P.B,(q,i,j)=>{dot(c,q,i+1,j+1)});all('#fff',(q,i,j)=>dot(c,q,i,j))}
+function asleep(c,x,y,t){
+ const X=x-11,Y=y-9,a=c.globalAlpha;
+ c.globalAlpha=a*.25;dot(c,'#1b2a3a',X+1,y-1,21,2);c.globalAlpha=a;put(c,SLEEP,X,Y);
+ if(t/1500%1<.5){dot(c,P.k,X+12,Y+1,6,1);dot(c,P.c,X+12,Y+2,6,1)}
+ for(let i=0;i<3;i++){const u=(t/4200+i/3)%1;c.globalAlpha=a*Math.min(1,u*8,(1-u)*4);zed(c,u*3|0,X+7+u*20+Math.sin(u*9)*1.5,Y-7-u*20)}c.globalAlpha=a}
 // a red flag that says NEW, for what changed since the reader last looked
 const NEW=['1001 111 10101','1101 100 10101','1011 110 10101','1001 100 10101','1001 111 01010'];
 function pennant(c,x,y,t){dot(c,P.k,x-1,y-1,3,24);dot(c,'#c9a26d',x,y,1,22);dot(c,P.k,x+1,y-1,20,11);dot(c,'#e02f3a',x+2,y,18,9);if(t/500%2<1)dot(c,'#f4646c',x+2,y,18,1);

@@ -1,5 +1,5 @@
 {
   "name": "explain",
-  "version": "2.4.0",
-  "description": "A friendly, interactive map that helps developers keep track of their features, kept up to date while Claude builds"
+  "version": "2.5.0",
+  "description": "An interactive map that helps developers keep track of the features in a project, kept in sync while Claude builds"
 }

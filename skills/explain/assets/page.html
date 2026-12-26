@@ -36,6 +36,9 @@ details{border-top:2px solid #cfdde7;padding:10px 0}summary{cursor:pointer;font-
 .paid{margin:0 0 14px;padding:9px 13px;background:#e7f2f8;border-left:4px solid #1d5fae;font-size:15px}#live{white-space:nowrap}@media(max-width:1000px){#live span{display:none}}
 #spent{position:absolute;z-index:2;left:16px;bottom:16px;border:0;text-align:left}#spent span{display:grid;grid-template-columns:auto auto auto;gap:0 12px;padding:6px 12px 7px;font-size:14px;line-height:1.4}#spent i:nth-child(3n+1):nth-last-child(3){white-space:nowrap}#spent i{font-style:normal;color:var(--soft)}#spent b{text-align:right;font-variant-numeric:tabular-nums}#spent:hover span,#spent:focus-visible span{background:#ffe9a8}#spent:focus-visible{outline:0}
 @media(max-width:1230px){body.walking #spent{display:none}}@media(max-width:760px){body.open #spent{display:none}#spent span{font-size:13px;gap:0 9px;padding:4px 9px 5px}}
+#done{position:absolute;z-index:3;left:50%;top:72px;transform:translateX(-50%);width:max-content;max-width:min(460px,calc(100vw - 24px));pointer-events:none}@media(min-width:761px){body.open #done{left:calc(50% - 238px);max-width:min(460px,calc(100vw - 500px))}}#done>div{animation:drop .3s steps(6)}#done>div>div{padding:9px 20px 10px 15px;background:#dcf7d6}
+#done p{margin:0;display:flex;align-items:center;gap:11px;font-size:18px;line-height:1.35;overflow-wrap:anywhere}#done p+p{margin-top:4px}#done svg{flex:none;width:24px;height:20px;fill:none;stroke:#2f7d3b;stroke-width:5;stroke-dasharray:30;animation:tick .5s .3s steps(8) both}#done .still,#done .still svg{animation:none}
+@keyframes drop{from{transform:translateY(-130px)}}@keyframes tick{from{stroke-dashoffset:30}}
 </style><link rel="icon" href="data:,"></head><body>
 <canvas id="world" aria-hidden="true"></canvas><div id="signs"></div><nav id="names" aria-label="Features"></nav>
 <div id="say" hidden><i></i><div class="px"><p></p></div></div>
@@ -43,7 +46,7 @@ details{border-top:2px solid #cfdde7;padding:10px 0}summary{cursor:pointer;font-
 <div id="tools"><button class="px" id="whole" hidden><span>Whole map</span></button><button class="px" id="follow" title="Follow one use" hidden><span><b>Follow<i> one use</i></b></span></button><button class="px" id="pause" title="Pause animation" aria-pressed="false"><span><b>Pause<i> animation</i></b></span></button></div></div>
 <section id="tour" class="px" aria-label="Follow one use" hidden><div><p id="stop" aria-live="polite"></p><div class="walk"><button id="prev">Back</button><button id="next">Next</button><span id="where"></span><button class="all" id="leave">Stop here</button></div></div></section>
 <button id="spent" class="px" title="What Claude used. Click for more" hidden><span></span></button>
-<p id="problem" role="status" hidden></p>
+<p id="problem" role="status" hidden></p><div id="done" role="status"></div>
 <aside id="panel" class="px shut"><div><div id="stage"><canvas id="shot"></canvas><div id="mark" class="px"><span></span></div><button id="shut" class="px"><span>Close</span></button></div><div id="text">{{PANELS}}</div></div></aside>
 <script>
 const D={{DATA}};

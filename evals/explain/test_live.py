@@ -950,7 +950,8 @@ class PluginTest(unittest.TestCase):
         found = [(name, group.get("matcher"), *group["hooks"]) for name, groups in hooks.items() for group in groups]
         self.assertEqual([(name, matcher, hook["args"][1:]) for name, matcher, hook in found], [
             ("SessionStart", None, []), ("PostToolUse", "Edit|Write|NotebookEdit|Bash", []), ("PostToolUse", "Read|Grep|Glob", ["look"]),
-            ("SubagentStart", None, []), ("SubagentStop", None, []), ("Stop", None, [])])
+            ("SubagentStart", None, []), ("SubagentStop", None, []), ("UserPromptSubmit", None, []), ("TaskCompleted", None, []),
+            ("Interrupt", None, []), ("Stop", None, [])])
         for name, _, hook in found:  # Claude waits only for the first one
             self.assertEqual((hook["type"], hook["command"], hook["timeout"], hook.get("async")), ("command", "python3", *((5, None) if name == "SessionStart" else (10, True))))
             path = hook["args"][0]

@@ -82,7 +82,7 @@ function layer() {  // everything that stands still, as large as the window or l
 const cv = $('#world'), cx = cv.getContext('2d'), names = $('#names');
 let spare = 0, ways = {};  // spare: kept free at the bottom for the count of tokens, if that would cover a house; ways: walks between two houses
 let whole, near = null, scene, back, S = 2, cam = [0, 0], pan = null, drag = null, move = null, fade = 1, begin = true;
-let here = TOWN, hero = null, walk = null, open = null, over = -1, now = -1;
+let here = TOWN, hero = null, walk = null, open = null, over = -1, now = -1, rest = false;  // now: the house Claude works on; rest: it is done, or has nothing to do
 let calm = matchMedia('(prefers-reduced-motion:reduce)').matches, T = 1500, last = 0;
 const cur = F.map(() => ({ x: 0, y: 0, a: 0 }));  // where each house is on the screen now, and how clear
 const small = () => innerWidth <= WIDE;
@@ -209,7 +209,7 @@ function tell() {  // the names: their color, the small second line, and the sen
   const lit = shown(), how = lit ? lit.how : near ? linked(open) : {};
   $$('#names>button').forEach((b, i) => {
     const stops = lit && lit.tour ? W.flatMap((w, k) => w.i == i ? [k + 1] : []).join(' and ') : '';
-    const f = F[i], weak = !!lit && lit.weak.includes(i), why = near && near.why && how[i] && i != now ? reason(open, i) : '', team = staying(i).length, extra = i == now ? 'Claude is working here' : team ? `${team} worker${team > 1 ? 's' : ''} here` : f.changed.length ? 'changed' : i == TOWN ? 'village square' : star(i) && !near ? `★ helps ${helps(i).length} others` : '';
+    const f = F[i], weak = !!lit && lit.weak.includes(i), why = near && near.why && how[i] && i != now ? reason(open, i) : '', team = staying(i).length, extra = i == now ? 'Claude is working here' : rest && i == here ? 'Claude is resting here' : team ? `${team} worker${team > 1 ? 's' : ''} here` : f.changed.length ? 'changed' : i == TOWN ? 'village square' : star(i) && !near ? `★ helps ${helps(i).length} others` : '';
     b.className = `house px ${f.st} ${how[i] || ''}${weak ? ' weak' : ''}${lit && lit.me == i ? ' me' : ''}${star(i) && !near ? ' star' : ''}`;
     b.setAttribute('aria-pressed', i === open);
     b.setAttribute('aria-label', `${f.name}${f.place ? '' : ', ' + f.st}, looks like a ${PLACES[f.look][0].toLowerCase()}${f.fresh ? ', new since you last looked' : ''}${team ? `, ${team} worker${team > 1 ? 's' : ''} here` : ''}${stops ? ', stop ' + stops : how[i] ? ', ' + (why || bond(how[i], lit ? lit.me : open, i)) : star(i) ? `, helps ${helps(i).length} others` : ''}`);
@@ -365,9 +365,10 @@ function shut() {
 // ---- what changed since the reader last looked: this browser remembers which text of each house was read
 const SEEN = 'explain seen ' + location.pathname;
 let known = null;
-function remember() { try { localStorage.setItem(SEEN, JSON.stringify(known)); } catch (e) { /* then there are no flags */ } }
+function memo(key, value) { try { return value === undefined ? localStorage.getItem(key) : localStorage.setItem(key, value); } catch (e) { return null; } }  // some browsers refuse: then there are no flags
+function remember() { memo(SEEN, JSON.stringify(known)); }
 function wake() {
-  try { known = JSON.parse(localStorage.getItem(SEEN)); } catch (e) { /* as on a first visit */ }
+  try { known = JSON.parse(memo(SEEN)); } catch (e) { /* as on a first visit */ }
   const first = !known; known = Object.fromEntries(real.map(f => [f.name, first ? f.mark : known[f.name]]));
   real.forEach(f => { f.fresh = known[f.name] == f.mark ? '' : known[f.name] ? 'Changed' : 'New'; }); if (first) remember();
 }
@@ -391,7 +392,7 @@ function stage() {
   dot(c, g[0], 0, h - 11, w, 11); dot(c, g[2], 0, h - 11, w, 1);
   for (let i = 0; i < 40; i++) dot(c, g[1], rnd(i, 7) * w, h - 9 + rnd(i, 8) * 9);
   team(c, open, mx, h - 42, false);
-  if (busy(open)) { place(c, f.look, KIND[f.st], mx + 34, h - 8); builder(c, mx - 24, h - 5, T); }
+  if (busy(open)) { place(c, f.look, KIND[f.st], mx + 34, h - 8); builder(c, mx - 24, h - 5, rest ? 700 : T); }
   else if (f.st == 'planned') place(c, f.look, 'faint', mx, h - 7);
   else { place(c, f.look, 'solid', mx, h - 8); alive(c, f.look, mx, h - 8, T); if (f.look != 'town') { put(c, TREE, mx - 52, h - 19); put(c, TREE, mx + 42, h - 17); } }
   team(c, open, mx, h - 42, true);
@@ -399,7 +400,7 @@ function stage() {
 
 // ---- what is happening now
 let seen = '', told = null;
-function explainLive(d) { const s = JSON.stringify(d); if (s != seen) { seen = s; told = d; news(); } fresh(); }
+function explainLive(d) { const s = JSON.stringify(d); if (s != seen) { seen = s; told = d; news(); } fresh(); cheer(); }
 function news() {
   const d = told, before = F.map(f => f.st).join();
   F.forEach(f => {
@@ -409,7 +410,7 @@ function news() {
   if (F.map(f => f.st).join() != before) { art = {}; count(); }
   $('#live').hidden = !d.live; $('#problem').hidden = !d.problem; $('#problem').textContent = d.problem || '';
   notes(); purse(); tell();
-  if (d.story && d.story != D.stamp && keep('tried') != d.story) again(d.story);
+  leaving = !!d.story && d.story != D.stamp && keep('tried') != d.story && !party && again(d.story);
 }
 function notes() {  // the sentence above the text of a house
   const d = told;
@@ -426,11 +427,29 @@ function notes() {  // the sentence above the text of a house
     note.textContent = lines.join(' '); note.hidden = !lines.length;
   });
 }
-function fresh() {  // which house Claude works on; after ten quiet minutes nobody does
-  const d = told, n = d && d.now, was = now;
-  now = n && Date.now() / 1000 - n.at < 600 ? (n.lab ? LAB : real.findIndex(f => f.name == n.name)) : -1;
-  if (now != was) tell();
+function fresh() {  // which house Claude works on, or if it rests; ten quiet minutes are rest too, but not while its agents are out
+  const d = told, n = d && d.now, was = now + ' ' + rest, late = at => Date.now() / 1000 - at >= 600;
   if (d) staff();
+  rest = !!d && !!d.live && d.awake !== undefined && late(d.awake) && !out.length;
+  now = n && !rest && !late(n.at) ? (n.lab ? LAB : real.findIndex(f => f.name == n.name)) : -1;
+  if (now + ' ' + rest != was) tell();
+}
+// ---- what is done: every task is shown once, when somebody looks at this page
+const DONE = 'explain done ' + location.pathname;
+let shownTo = null, party = 0, jump = -1e9, leaving = false;  // shownTo: the last task that was shown; party: the box is on the screen; leaving: the page loads again
+function cheer() {
+  const list = told && told.live && told.done; if (!list) return;
+  const newest = Math.max(0, ...list.map(t => t.n)), known = memo(DONE);
+  if (shownTo === null && known === null) memo(DONE, newest);  // a first visit: what was done before is no news
+  shownTo = Math.max(shownTo === null && known === null ? newest : shownTo, +known);
+  const fine = list.filter(t => t.n > shownTo);
+  if (!fine.length || party || leaving || document.hidden || !document.hasFocus()) return;
+  memo(DONE, shownTo = newest);
+  const box = document.createElement('div'), card = document.createElement('div'), line = (...what) => { const p = document.createElement('p'); p.append(...what); card.append(p); };
+  fine.slice(-3).forEach(t => { const tick = document.createElement('span'), b = document.createElement('b'), s = document.createElement('span'); tick.innerHTML = '<svg viewBox="0 0 24 20" aria-hidden="true"><path d="M3 10l6 6L21 4"/></svg>'; b.textContent = t.name; s.append(b, ' done'); line(tick.firstChild, s); });
+  if (fine.length > 3) line(`and ${fine.length - 3} more done`);
+  box.className = 'px' + (calm ? ' still' : ''); box.append(card); $('#done').replaceChildren(box); jump = T;
+  party = setTimeout(() => { party = 0; $('#done').replaceChildren(); news(); cheer(); }, 4000 + 1000 * card.children.length);
 }
 function follow() { if (now >= 0 && now != here && open === null && tour < 0) { say(''); travel(now); } }
 function keep(key, value) {  // survives loading the page again; some browsers refuse, then the page just starts fresh
@@ -438,10 +457,10 @@ function keep(key, value) {  // survives loading the page again; some browsers r
 }
 function again(story) {
   keep('tried', story);
-  if (keep('tried') != story) return;
+  if (keep('tried') != story) return false;
   const pane = open !== null && $$('[role=tab]', $(`#text>article[data-i="${open}"]`)).findIndex(t => t.getAttribute('aria-selected') == 'true');
   keep('view', { tour, here: F[here].name, pan: pan && !pan.start && open === null ? [...pan] : null, open: open === null ? null : F[open].name, pane, scroll: $('#text').scrollTop });
-  location.reload();
+  location.reload(); return true;
 }
 function ask() { const s = document.createElement('script'); s.src = 'live.js?' + Date.now(); s.onload = s.onerror = () => s.remove(); document.head.append(s); }
 
@@ -453,7 +472,7 @@ function house(c, i, x, y, mark, thin) {
   if (f.st == 'built' && f.look != 'town' && !b) put(c, TREE, x - f.w / 2 + 3, y + 6);
   team(c, i, x, y, false);
   place(c, f.look, KIND[f.st], x + (b ? 9 : w), y + (b ? 23 : 28));
-  if (b) builder(c, x - 11, y + 37, T); else if (f.st != 'planned') alive(c, f.look, x + w, y + 28, T + i * 700);
+  if (b) builder(c, x - 11, y + 37, rest ? 700 : T); else if (f.st != 'planned') alive(c, f.look, x + w, y + 28, T + i * 700);
   team(c, i, x, y, true);
   if (f.fresh) pennant(c, x + f.w / 2 - 11, y - 11, T);
 }
@@ -484,9 +503,12 @@ function frame(time) {
   });
   if (!near && !move) crew.forEach(m => { if (!m.walk) return; const k = m.walk.at | 0, p = m.walk.r[k], q = m.walk.r[Math.max(0, k - 3)]; c.globalAlpha = lit ? .4 : 1; agent(c, Math.round(p[0] - cam[0]), Math.round(p[1] - cam[1]), T, m.coat, m.does == 'build', { step: true, flip: p[0] < q[0] }); c.globalAlpha = 1; });
   const e = move ? 1 - (1 - move.t) ** 3 : 1, me = move && move.me, to = [(hero[0] - cam[0]) * S, (hero[1] - cam[1]) * S], [hx, hy] = me ? [0, 1].map(k => me[k] + (to[k] - me[k]) * e) : to;
-  const X = Math.round(hx / S) - 6, Y = Math.round(hy / S) - 15, step = walk || me ? [0, 1, 0, 2][(T / 110 | 0) % 4] : 0, up = step ? 1 : 0;
-  c.globalAlpha = .25; dot(c, '#1b2a3a', X + 2, Y + 14, 8, 2); c.globalAlpha = 1;
-  put(c, LEGS[step], X, Y + 13 - up); put(c, HERO, X, Y - up, walk && walk.flip);
+  const hop = T - jump < 1600 && !walk && !me ? Math.abs(Math.sin((T - jump) / 128)) * 6 : 0, X = Math.round(hx / S) - 6, Y = Math.round(hy / S - hop) - 15, step = walk || me ? [0, 1, 0, 2][(T / 110 | 0) % 4] : 0, up = step ? 1 : 0;
+  if (rest && !party && !walk && !me && tour < 0) asleep(c, X + 6, Y + 15, T);
+  else {
+    c.globalAlpha = .25; dot(c, '#1b2a3a', X + 2, Math.round(hy / S) - 1, 8, 2); c.globalAlpha = 1;
+    put(c, LEGS[step], X, Y + 13 - up); put(c, HERO, X, Y - up, walk && walk.flip);
+  }
   $$('.house').forEach((b, i) => {
     const p = cur[i], s = b.style; s.setProperty('--w', (F[i].w + 10) * S + 'px');
     s.left = p.x + 'px'; s.top = p.y + 41 * S + 'px'; s.opacity = p.a; s.visibility = at(i) ? '' : 'hidden';
@@ -560,5 +582,5 @@ if (view && find(view.open) >= 0) {
   const t = $$('[role=tab]', $(`#text>article[data-i="${open}"]`))[view.pane]; if (t) tab(t);
   $('#text').scrollTop = view.scroll;
 } else if (!view) say(real.length ? (matchMedia('(hover:none)').matches ? 'Tap a house to see its links and what it does.' : 'Point at a house to see its links. Click it to read more.') + (scene.w * S > innerWidth || scene.h * S > innerHeight - TOP ? ' Drag the map to see the rest.' : '') : 'Nothing here yet. Houses appear when you agree on a plan.');
-ask(); setInterval(() => { ask(); fresh(); }, 1000);
+addEventListener('focus', cheer); ask(); setInterval(() => { ask(); fresh(); }, 1000);
 requestAnimationFrame(frame);

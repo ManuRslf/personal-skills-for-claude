@@ -1,4 +1,41 @@
-# explain v2.4.0: test results
+# explain v2.5.0: test results
+
+Date: 2026-12-26. Claude Code 2.1.358, Linux, Chrome.
+
+Why this version: a live map did not show when Claude was finished. The owner wanted to see it rest, and to
+read once which task was done.
+
+Programs: `run_tests.py` (338 tests), `made_up.py`, `browser_check.js` (220 checks in a real, hidden browser). All pass.
+
+## One real session
+
+The small recipe project with a live map, headless with a small model (Haiku), a recorder on the map; $0.01 in all.
+
+| | result |
+|---|---|
+| the user asks something | awake after 0.1 s |
+| the answer is finished | at rest after 0.1 s; while a background agent still ran, the page keeps Claude up |
+| an agent finished | "Find the store" was listed as done, once |
+| the user stops Claude (as with Esc) | at rest after 0.1 s |
+| text the new hooks gave to Claude | none, so no tokens |
+
+- **Deliberate mistakes:** 13 (six in the page, seven in the program). The checks caught 12. One check looked at a map that was already
+  at rest, so it proved nothing; after its correction it catches that mistake too.
+- **Messages in the wrong order:** background hooks can arrive late. The program compares when each event happened, not when it arrived.
+
+## What "done" means here
+
+- A feature counts when its story says that it is built, a task when Claude marks it in its task list, an agent when it stops.
+  Nobody checks whether the work is good.
+- A plain request that is none of these has no name, so nothing is announced. Claude just goes to rest.
+- After ten minutes without any sign, the page takes it that Claude rests. A single command that runs longer looks the same.
+
+## Not measured
+
+- The task list in a real session: the test session had no such tool. That event is tested with the fields from the documentation.
+- Browsers other than Chrome. Systems other than Linux. One run. No fresh reviewer read this version.
+
+# explain v2.4.0: test results (older)
 
 Date: 2026-12-24. Claude Code 2.1.357, headless, default model (Opus 5.6) at the user's effort setting,
 `--permission-mode auto`, the skill loaded with `--plugin-dir`, in a fresh copy of the project.

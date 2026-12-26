@@ -1,4 +1,4 @@
-// Checks the map in a real browser. Put the toy project's map.html and the pages of made_up.py in one folder, then:
+// Checks the map in a real browser. Put the pages of made_up.py in one folder and serve it:
 //   python3 evals/explain/made_up.py <folder>
 //   python3 -m http.server 8932 --bind 127.0.0.1 --directory <folder>
 // and run this with Playwright.
@@ -332,6 +332,51 @@ async (first) => {
       await load(1440, 900, 'hub'); await page.evaluate(() => { const k = 'explain seen ' + location.pathname, s = JSON.parse(localStorage.getItem(k)); s[F[2].name] = 'old'; s[F[3].name] = 'old'; localStorage.setItem(k, JSON.stringify(s)); }); await load(1440, 900, 'hub');
       await page.evaluate(() => show(TOWN)); await wait(500); state.live = { ...base, story: '', unknown: ['app/new.py'] }; await until(() => told && told.unknown.length);
       ok('both notes are there', await page.getByRole('button', { name: 'Mark all as seen' }).isVisible() && (await page.locator('.note:not(.fresh)').locator('visible=true').textContent()).includes('app/new.py'));
+    }),
+    part('rest', async ({ page, ok, shot, wait, until, drawn, load, now, state, base }) => {  // Claude sleeps when it is done or has nothing to do
+      await page.addInitScript(() => { window.naps = 0; addEventListener('DOMContentLoaded', () => { const was = asleep; asleep = (...a) => { naps++; was(...a); }; }); });
+      const label = () => page.evaluate(() => $('em', $$('.house')[here]).textContent), naps = async () => { await page.evaluate(() => naps = 0); await drawn(); await drawn(); return page.evaluate(() => naps); }, s = () => Date.now() / 1000;
+      const send = async (more, sign) => { state.live = { ...base, ...more }; await until(sign); };
+      const look = () => page.evaluate(() => { const d = cx.getImageData(Math.round(hero[0] - cam[0]) - 11, Math.round(hero[1] - cam[1]) - 38, 34, 38).data; let h = 0; for (const v of d) h = (h * 31 + v) | 0; return h; });
+      await load(); ok('without a live map nobody sleeps', !await naps());
+      await send({}, () => told); ok('an older version says nothing about it: awake', !await naps() && !await page.evaluate(() => rest));
+      await send({ awake: 0 }, () => rest && !walk); ok('done: asleep, with a sentence', await naps() > 0 && await label() === 'Claude is resting here');
+      const a = await look(); await wait(900); ok('the letters z rise and the blanket moves', a !== await look()); await shot('rest');
+      await page.locator('#pause').click(); await drawn(); const b = await look(); await wait(900); ok('paused: asleep, and still', b === await look() && await naps() > 0); await page.locator('#pause').click();
+      await send({ awake: s(), now: now('Search') }, () => !rest && F[here].name == 'Search' && !walk); ok('work wakes it, and it goes there', !await naps() && await label() === 'Claude is working here');
+      await send({ awake: 0, now: now('Search'), started: { 'Shopping list': [] } }, () => rest); ok('done at that house: it sleeps there', await naps() > 0 && await label() === 'Claude is resting here');
+      ok('and no hammer moves meanwhile', await page.evaluate(() => { const seen = new Set(), was = builder; builder = (c, x, y, t) => { seen.add(t); was(c, x, y, t); }; return new Promise(done => setTimeout(() => { builder = was; done(seen.size == 1); }, 500)); }));
+      await send({ awake: s(), now: null }, () => !rest); await send({ awake: s() - 700, now: null }, () => rest); ok('ten quiet minutes are rest too', await naps() > 0);
+      await send({ awake: 0, workers: at_work([['a1', 'Search']]) }, () => out.length && !rest); ok('not while its agents are out', !await naps() && await label() === '1 worker here');
+      await send({ awake: 0, live: false }, () => !told.live && !rest); ok('not on a map that is not live', !await naps());
+      await send({ awake: 0 }, () => rest && !crew.size); await page.evaluate(() => show(F.findIndex(f => f.name == 'Search'))); await until(() => !move && fade == 1); ok('it sleeps in a close-up too', await naps() > 0 && await label() === 'Claude is resting here'); await shot('rest-near');
+      state.live = { ...base, story: '', awake: 0 }; await load(1440, 900, 'five'); await until(() => rest); await page.locator('#follow').click(); await wait(200); ok('it gets up to show the way', !await naps());
+    }),
+    part('done', async ({ page, ok, shot, wait, until, drawn, load, state, base }) => {  // each finished task is shown once, when somebody looks at the page
+      const box = () => page.evaluate(() => $('#done').innerText.replace(/\s+/g, ' ').trim()), away = on => page.evaluate(on => { document.hasFocus = () => !on; }, on), list = (...names) => names.map((name, k) => ({ n: 1000 + k, name }));
+      const gone = () => until(() => !party && !$('#done').children.length), tell = async (...names) => { state.live = { ...base, awake: 0, done: list(...names) }; await page.evaluate(n => page_told(n), names.length); };
+      await page.addInitScript(() => { window.page_told = n => new Promise(done => { const look = () => told && told.done && told.done.length == n ? setTimeout(done, 60) : setTimeout(look, 40); look(); }); });
+      state.live = { ...base, awake: 0, done: list('Old one') }; await load(); await page.evaluate(() => page_told(1)); ok('a first visit: what was done before is no news', await box() === '');
+      await away(true); await tell('Old one', '<b>Search</b>'); await wait(1300); ok('nobody looks: it waits', await box() === '');
+      await away(false); await page.evaluate(() => dispatchEvent(new Event('focus'))); await wait(700); ok('somebody looks: it is there, as plain text', await box() === '<b>Search</b> done'); await shot('done');
+      ok('a check mark, a status for screen readers, and Claude is up and hops', await page.evaluate(() => !!$('#done svg path') && $('#done').getAttribute('role') == 'status' && rest && T - jump < 1600)); await gone();
+      await wait(1300); ok('once', await box() === ''); await load(); await wait(1300); ok('also after loading the page again', await box() === '');
+      await tell('Old one', '<b>Search</b>', 'A', 'B', 'C', 'D', 'E'); await wait(200); ok('many at once: the last three, and how many more', await box() === 'C done D done E done and 2 more done'); await gone();
+      let loads = 0; page.on('load', () => loads++); state.live = { ...base, story: 'another ' + Math.random(), awake: 0, done: [...state.live.done, { n: 2000, name: 'Shopping list' }] };
+      await page.waitForEvent('load'); await until(() => party); ok('a new story: the page loads again first, then says it', await box() === 'Shopping list done' && loads === 1);
+      state.live = { ...state.live, story: 'a third ' + Math.random() }; await wait(1500); ok('the next new story waits until it was read', loads === 1 && await box() === 'Shopping list done'); await page.waitForEvent('load'); ok('and then comes', true);
+      await page.locator('#pause').click(); state.live = { ...state.live, done: [{ n: 3000, name: 'Paused' }] }; await until(() => party); ok('paused: it is just there', await page.evaluate(() => getComputedStyle($('#done>div')).animationName == 'none' && getComputedStyle($('#done svg')).animationName == 'none')); await gone(); await page.locator('#pause').click();
+      state.live = { ...state.live, live: false, done: [{ n: 4000, name: 'Not live' }] }; await wait(1500); ok('not on a map that is not live', await box() === '');
+      const long = 'Internationalization_of_everything_that_is_written_on_the_page and more words so that'; const fits = [];
+      for (const [w, h, n] of [[1440, 900, 5000], [820, 700, 6000], [390, 844, 7000]]) { state.live = { ...base, story: '', done: [] }; await load(w, h); await page.evaluate(() => show(1)); await until(() => !move); state.live = { ...base, story: '', awake: 0, done: [{ n, name: long }, { n: n + 1, name: 'B' }] }; await until(() => party); await wait(500);
+        fits.push(await page.evaluate(() => { const r = $('#done').getBoundingClientRect(), p = $('#panel').getBoundingClientRect(), t = $('#top').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= t.bottom && (r.right <= p.left || r.bottom <= p.top) || [r.left, r.right, r.top, r.bottom, p.left, p.top].map(Math.round).join(); })); await shot('done-' + w); }
+      ok('a long name fits next to an open house, in every window ' + fits, fits.every(f => f === true));
+    }),
+    part('done, no storage', async ({ page, ok, wait, until, load, state, base }) => {  // a browser that remembers nothing
+      await page.addInitScript(() => { for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get() { throw new Error('no'); } }); });
+      const box = () => page.evaluate(() => $('#done').innerText.trim()); state.live = { ...base, awake: 0, done: [{ n: 1, name: 'Old one' }] }; await load(); await until(() => told); await wait(300); const first = await box();
+      state.live = { ...base, story: 'another', awake: 0, done: [{ n: 1, name: 'Old one' }, { n: 2, name: 'Search' }] }; await until(() => party); const second = await box(); await until(() => !party); await wait(1500);
+      ok('still each one once', first === '' && second.replace(/\s+/g, ' ') === 'Search done' && await box() === '');
     }),
     part('count 1440x900', purse(1440, 900)), part('count 1280x720', purse(1280, 720)), part('count 1024x700', purse(1024, 700)), part('count 390x844', purse(390, 844)),
   ];

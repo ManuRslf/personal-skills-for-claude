@@ -1,4 +1,5 @@
-"""What Claude Code runs at the start of a session, after every change, and when an agent or Claude itself is done, in every project.
+"""What Claude Code runs at the start of a session, when the user asks something, after every change, and when a task, an agent or
+Claude itself is done, in every project.
 
 Most projects have no live map. So after a change this first looks if there is one at all, before it
 loads anything big, and stays silent whatever happens.

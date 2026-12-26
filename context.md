@@ -13,7 +13,7 @@ Every active skill is symlinked into `~/.claude/skills/` so it loads in all proj
 ## Index
 | skill | purpose | version | source | status |
 |---|---|---|---|---|
-| explain | `/explain` draws a friendly map to keep track of features; hooks keep it live, with agents as workers and a token count | 2.4.0 | own | active |
+| explain | `/explain` draws an interactive map of a project's features; hooks keep it in sync, with agents, finished tasks and token use | 2.5.0 | own | active |
 | vercel-react-best-practices | React/Next.js performance rules (70, by impact) | 1.0.0 | github.com/vercel-labs/agent-skills@18e8440 (MIT per its README; no LICENSE file) | active |
 | token-efficiency | Fewer round trips and less context bulk on multi-file work | 1.0.0 | own | active |
 | web-design-guidelines | Review UI code against Vercel's Web Interface Guidelines | 1.1.0 | github.com/vercel-labs/agent-skills@18e8440 (MIT per its README); rules from vercel-labs/web-interface-guidelines@434b7f9 (MIT) | active |

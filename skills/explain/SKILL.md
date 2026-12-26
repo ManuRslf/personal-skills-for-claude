@@ -1,13 +1,13 @@
 ---
 name: explain
-description: Draws the project as a small game map in the browser, where each feature is a place with a plain-words story of what it does, where it lives and what it is linked to, and shows which are built, being built or planned. Runs only when the user types /explain. Not for answering a question about one file.
+description: Draws an interactive map of the project in the browser, with a plain-words story of what each feature does, where it lives and what it is linked to, and shows which are built, being built or planned. Runs only when the user types /explain. Not for answering a question about one file.
 argument-hint: "[live | stop | language or other wish]"
 disable-model-invocation: true
 context: fork
 background: false
 allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/live.py" *)
 metadata:
-  version: "2.4.0"
+  version: "2.5.0"
 ---
 
 # Explain this project to its owner
